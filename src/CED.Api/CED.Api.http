@@ -1,0 +1,6 @@
+@CED.Api_HostAddress = http://localhost:5291
+
+GET {{CED.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

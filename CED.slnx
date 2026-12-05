@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CED.Api/CED.Api.csproj" />
+    <Project Path="src/CED.Application/CED.Application.csproj" />
+    <Project Path="src/CED.Domain/CED.Domain.csproj" />
+    <Project Path="src/CED.Infrastructure/CED.Infrastructure.csproj" />
+    <Project Path="src/CED.Web.Client/CED.Web.Client.csproj" />
+    <Project Path="src/CED.Web/CED.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CED.Api.Tests/CED.Api.Tests.csproj" />
+    <Project Path="tests/CED.Application.Tests/CED.Application.Tests.csproj" />
+    <Project Path="tests/CED.Domain.Tests/CED.Domain.Tests.csproj" />
+  </Folder>
+</Solution>

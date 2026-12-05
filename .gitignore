@@ -1,0 +1,30 @@
+## Build output
+bin/
+obj/
+[Bb]uild/
+[Dd]ebug/
+[Rr]elease/
+artifacts/
+
+## IDE files
+.vs/
+.idea/
+*.user
+*.suo
+*.cache
+
+## Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+## Secrets and local configuration
+.env
+.env.*
+!*.env.example
+secrets.json
+appsettings.Development.json
+
+## OS files
+.DS_Store
+Thumbs.db

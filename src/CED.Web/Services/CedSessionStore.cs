@@ -41,5 +41,8 @@ public sealed class CedSessionStore(
             await ClearAsync();
     }
 
-    public Task ClearAsync() => storage.DeleteAsync(StorageKey);
+    public async Task ClearAsync()
+    {
+        await storage.DeleteAsync(StorageKey);
+    }
 }

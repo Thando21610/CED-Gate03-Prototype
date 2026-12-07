@@ -244,7 +244,8 @@ public sealed record SubmissionListItemDto(
     string Status,
     int ReportingYear,
     DateTimeOffset? SubmittedAtUtc,
-    int RecordCount);
+    int RecordCount,
+    string? DecisionReason = null);
 
 public sealed record CreateSubmissionRequestDto(
     Guid ReportingPeriodId,

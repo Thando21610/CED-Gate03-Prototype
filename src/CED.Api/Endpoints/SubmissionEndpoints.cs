@@ -73,7 +73,8 @@ public static class SubmissionEndpoints
                 submission.Status.ToString(),
                 period.Year,
                 submission.SubmittedAtUtc,
-                db.Set<EnergyRecord>().Count(record => record.SubmissionId == submission.Id)))
+                db.Set<EnergyRecord>().Count(record => record.SubmissionId == submission.Id),
+                null))
             .ToListAsync(cancellationToken);
 
         if (items.Count > 0)
@@ -781,4 +782,4 @@ public sealed record ProviderSubmissionListItem(
     int ReportingYear,
     DateTimeOffset? SubmittedAtUtc,
     int RecordCount,
-    string? DecisionReason = null);
+    string? DecisionReason);

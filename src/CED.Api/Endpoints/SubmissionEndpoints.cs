@@ -84,13 +84,14 @@ public static class SubmissionEndpoints
                 .Where(audit => audit.EntityType == nameof(EnergySubmission) &&
                                 audit.EventType == "SubmissionRejected" &&
                                 submissionIds.Contains(audit.EntityId))
-                .OrderByDescending(audit => audit.OccurredAtUtc)
-                .Select(audit => new { audit.EntityId, audit.AfterState })
+                .Select(audit => new { audit.EntityId, audit.AfterState, audit.OccurredAtUtc })
                 .ToListAsync(cancellationToken);
 
             rejectionReasons = rejectionEvents
                 .GroupBy(audit => audit.EntityId)
-                .ToDictionary(group => group.Key, group => group.First().AfterState);
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.OrderByDescending(audit => audit.OccurredAtUtc).First().AfterState);
 
         }
 

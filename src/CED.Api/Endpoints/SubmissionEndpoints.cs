@@ -66,22 +66,35 @@ public static class SubmissionEndpoints
                 on submission.ReportingPeriodId equals period.Id
             where submission.OrganisationId == organisationId &&
                   submission.SubmittedByUserId == userId
-            select new SubmissionListItem(
+            select new ProviderSubmissionListItem(
                 submission.Id,
                 submission.ReportingPeriodId,
                 submission.SubmissionReference,
                 submission.Status.ToString(),
                 period.Year,
                 submission.SubmittedAtUtc,
-                db.Set<EnergyRecord>().Count(record => record.SubmissionId == submission.Id),
-                db.Set<AuditEvent>()
-                    .Where(audit => audit.EntityType == nameof(EnergySubmission) &&
-                                    audit.EntityId == submission.Id &&
-                                    audit.EventType == "SubmissionRejected")
-                    .OrderByDescending(audit => audit.OccurredAtUtc)
-                    .Select(audit => audit.AfterState)
-                    .FirstOrDefault()))
+                db.Set<EnergyRecord>().Count(record => record.SubmissionId == submission.Id)))
             .ToListAsync(cancellationToken);
+
+        if (items.Count > 0)
+        {
+            var submissionIds = items.Select(item => item.Id).ToArray();
+            var rejectionEvents = await db.Set<AuditEvent>()
+                .Where(audit => audit.EntityType == nameof(EnergySubmission) &&
+                                audit.EventType == "SubmissionRejected" &&
+                                submissionIds.Contains(audit.EntityId))
+                .OrderByDescending(audit => audit.OccurredAtUtc)
+                .Select(audit => new { audit.EntityId, audit.AfterState })
+                .ToListAsync(cancellationToken);
+
+            var rejectionReasons = rejectionEvents
+                .GroupBy(audit => audit.EntityId)
+                .ToDictionary(group => group.Key, group => group.First().AfterState);
+            items = items.Select(item => item with
+            {
+                DecisionReason = rejectionReasons.GetValueOrDefault(item.Id)
+            }).ToList();
+        }
 
         return Results.Ok(items.OrderByDescending(x => x.SubmittedAtUtc ?? DateTimeOffset.MinValue));
     }
@@ -752,6 +765,15 @@ public sealed record EnergyRecordDetails(
     bool UsedIllustrativeFactor);
 
 public sealed record SubmissionListItem(
+    Guid Id,
+    Guid ReportingPeriodId,
+    string Reference,
+    string Status,
+    int ReportingYear,
+    DateTimeOffset? SubmittedAtUtc,
+    int RecordCount);
+
+public sealed record ProviderSubmissionListItem(
     Guid Id,
     Guid ReportingPeriodId,
     string Reference,

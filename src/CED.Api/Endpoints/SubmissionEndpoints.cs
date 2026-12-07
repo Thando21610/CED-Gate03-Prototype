@@ -58,7 +58,7 @@ public static class SubmissionEndpoints
                 x.Id,
                 x.SubmissionReference,
                 x.Status.ToString(),
-                x.ReportingPeriod.Year,
+                db.Set<ReportingPeriod>().Where(period => period.Id == x.ReportingPeriodId).Select(period => period.Year).FirstOrDefault(),
                 x.SubmittedAtUtc,
                 db.Set<EnergyRecord>().Count(record => record.SubmissionId == x.Id)))
             .ToListAsync(cancellationToken);
@@ -86,9 +86,6 @@ public static class SubmissionEndpoints
         if (request.Records is { Count: > 100 })
             errors["records"] = ["A submission can contain up to 100 energy records."];
 
-        if (!string.IsNullOrWhiteSpace(request.Notes) && request.Notes.Length > 2000)
-            errors["notes"] = ["Notes must be 2,000 characters or fewer."];
-
         if (errors.Count > 0)
             return Results.ValidationProblem(errors);
 
@@ -103,7 +100,7 @@ public static class SubmissionEndpoints
                 ["reportingPeriodId"] = ["The selected reporting period is unavailable or closed."]
             });
 
-        var validatedRecords = new List<EnergyRecord>();
+        var validatedRecords = new List<(Guid CommodityId, EnergyFlowType FlowType, EnergyRecordInput Input, ConversionFactor Factor)>();
         foreach (var input in request.Records!)
         {
             if (input.CommodityId == Guid.Empty ||
@@ -148,13 +145,7 @@ public static class SubmissionEndpoints
                 });
             }
 
-            validatedRecords.Add(new EnergyRecord(
-                Guid.Empty,
-                commodity.Id,
-                flowType,
-                input.Quantity,
-                unit,
-                factor));
+            validatedRecords.Add((commodity.Id, flowType, input, factor));
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -173,11 +164,9 @@ public static class SubmissionEndpoints
                 submission.Id,
                 record.CommodityId,
                 record.FlowType,
-                record.Quantity,
-                record.Unit,
-                await db.Set<ConversionFactor>().SingleAsync(
-                    x => x.Id == record.ConversionFactorId,
-                    cancellationToken)));
+                record.Input.Quantity,
+                record.Input.Unit,
+                record.Factor));
         }
 
         db.Set<AuditEvent>().Add(new AuditEvent(
@@ -256,7 +245,7 @@ public static class SubmissionEndpoints
                 x.Id,
                 x.SubmissionReference,
                 x.Status.ToString(),
-                x.ReportingPeriod.Year,
+                db.Set<ReportingPeriod>().Where(period => period.Id == x.ReportingPeriodId).Select(period => period.Year).FirstOrDefault(),
                 x.SubmittedAtUtc,
                 db.Set<EnergyRecord>().Count(record => record.SubmissionId == x.Id)))
             .ToListAsync(cancellationToken);
@@ -387,7 +376,7 @@ public static class SubmissionEndpoints
                 x.Id,
                 x.SubmissionReference,
                 x.Status.ToString(),
-                x.ReportingPeriod.Year,
+                db.Set<ReportingPeriod>().Where(period => period.Id == x.ReportingPeriodId).Select(period => period.Year).FirstOrDefault(),
                 x.SubmittedAtUtc,
                 db.Set<EnergyRecord>().Count(record => record.SubmissionId == x.Id)))
             .ToListAsync(cancellationToken);
@@ -503,8 +492,7 @@ public static class SubmissionEndpoints
 
 public sealed record CreateSubmissionRequest(
     Guid ReportingPeriodId,
-    IReadOnlyList<EnergyRecordInput>? Records,
-    string? Notes = null);
+    IReadOnlyList<EnergyRecordInput>? Records);
 
 public sealed record EnergyRecordInput(
     Guid CommodityId,

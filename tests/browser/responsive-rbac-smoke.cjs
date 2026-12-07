@@ -82,6 +82,9 @@ async function assertNoHorizontalOverflow(page, label) {
           completedSubmissionReference = (await row.locator("td").first().innerText()).trim();
           const submittedRow = page.locator(".data-table tbody tr").filter({ hasText: completedSubmissionReference }).first();
 
+          // At tablet widths the action column can be outside the horizontal table viewport.
+          await submittedRow.evaluate(row => row.scrollIntoView({ block: "center", inline: "nearest" }));
+          await submittedRow.locator("td").last().scrollIntoViewIfNeeded();
           page.once("dialog", dialog => dialog.accept());
           await submittedRow.getByRole("button", { name: /^Submit$/ }).click();
           await page.waitForFunction(reference =>

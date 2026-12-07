@@ -73,7 +73,14 @@ public static class SubmissionEndpoints
                 submission.Status.ToString(),
                 period.Year,
                 submission.SubmittedAtUtc,
-                db.Set<EnergyRecord>().Count(record => record.SubmissionId == submission.Id)))
+                db.Set<EnergyRecord>().Count(record => record.SubmissionId == submission.Id),
+                db.Set<AuditEvent>()
+                    .Where(audit => audit.EntityType == nameof(EnergySubmission) &&
+                                    audit.EntityId == submission.Id &&
+                                    audit.EventType == "SubmissionRejected")
+                    .OrderByDescending(audit => audit.OccurredAtUtc)
+                    .Select(audit => audit.AfterState)
+                    .FirstOrDefault()))
             .ToListAsync(cancellationToken);
 
         return Results.Ok(items.OrderByDescending(x => x.SubmittedAtUtc ?? DateTimeOffset.MinValue));
@@ -642,7 +649,7 @@ public static class SubmissionEndpoints
             submission.Id,
             now,
             correlationId: context.TraceIdentifier,
-            afterState: approved ? "Approved" : $"Rejected: {request.Comments!.Trim()}"));
+            afterState: approved ? "Approved" : request.Comments!.Trim()));
 
         await db.SaveChangesAsync(cancellationToken);
 
@@ -751,4 +758,5 @@ public sealed record SubmissionListItem(
     string Status,
     int ReportingYear,
     DateTimeOffset? SubmittedAtUtc,
-    int RecordCount);
+    int RecordCount,
+    string? DecisionReason = null);

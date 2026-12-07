@@ -48,4 +48,8 @@ public sealed class ProviderDraftTests(CedApiFactory factory) : IClassFixture<Ce
         var submit = await provider.PostAsJsonAsync($"/api/submissions/{draft.Id}/submit", new { });
         Assert.Equal(HttpStatusCode.OK, submit.StatusCode);
     }
+
+    private sealed record ReferenceDataResponse(List<ReportingPeriodDto> ReportingPeriods, List<CommodityDto> Commodities);
+    private sealed record ReportingPeriodDto(Guid Id, int Year);
+    private sealed record CommodityDto(Guid Id, string Code, string Name, string BaseUnit);
 }

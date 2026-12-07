@@ -17,6 +17,10 @@ public static class SubmissionEndpoints
             .RequireAuthorization("ProviderOnly");
         submissions.MapPost("/", CreateAsync)
             .RequireAuthorization("ProviderOnly");
+        submissions.MapGet("/{submissionId:guid}/records", GetProviderRecordsAsync)
+            .RequireAuthorization("ProviderOnly");
+        submissions.MapPut("/{submissionId:guid}/records", UpdateCorrectionRecordsAsync)
+            .RequireAuthorization("ProviderOnly");
         submissions.MapPost("/{submissionId:guid}/submit", SubmitAsync)
             .RequireAuthorization("ProviderOnly");
 
@@ -261,6 +265,131 @@ public static class SubmissionEndpoints
         return Results.Ok(items);
     }
 
+    private static async Task<IResult> GetProviderRecordsAsync(
+        Guid submissionId,
+        HttpContext context,
+        DbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetScope(context.User, out var userId, out var organisationId))
+            return Results.Unauthorized();
+
+        var ownsSubmission = await db.Set<EnergySubmission>()
+            .AnyAsync(x => x.Id == submissionId &&
+                           x.OrganisationId == organisationId &&
+                           x.SubmittedByUserId == userId,
+                cancellationToken);
+
+        return ownsSubmission
+            ? await GetRecordsAsync(submissionId, context, db, cancellationToken)
+            : Results.NotFound();
+    }
+
+    private static async Task<IResult> UpdateCorrectionRecordsAsync(
+        Guid submissionId,
+        CreateSubmissionRequest request,
+        HttpContext context,
+        DbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetScope(context.User, out var userId, out var organisationId))
+            return Results.Unauthorized();
+
+        if (request.Records is null || request.Records.Count == 0 || request.Records.Count > 100)
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["records"] = ["Add between 1 and 100 valid energy records."]
+            });
+
+        var submission = await db.Set<EnergySubmission>()
+            .SingleOrDefaultAsync(x => x.Id == submissionId &&
+                                       x.OrganisationId == organisationId &&
+                                       x.SubmittedByUserId == userId,
+                cancellationToken);
+
+        if (submission is null)
+            return Results.NotFound();
+
+        if (submission.Status != SubmissionStatus.CorrectionRequested)
+            return Results.Conflict(new { message = "Only submissions returned for correction can be edited." });
+
+        var period = await db.Set<ReportingPeriod>()
+            .SingleOrDefaultAsync(x => x.Id == submission.ReportingPeriodId, cancellationToken);
+
+        if (period is null)
+            return Results.Conflict(new { message = "The reporting period for this submission is unavailable." });
+
+        var validatedRecords = new List<(Guid CommodityId, EnergyFlowType FlowType, EnergyRecordInput Input, ConversionFactor Factor)>();
+        foreach (var input in request.Records)
+        {
+            if (input.CommodityId == Guid.Empty ||
+                string.IsNullOrWhiteSpace(input.Unit) ||
+                input.Quantity < 0 ||
+                !Enum.TryParse<EnergyFlowType>(input.FlowType, true, out var flowType) ||
+                !Enum.IsDefined(flowType))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["records"] = ["Check each energy record's commodity, flow type, quantity and unit."]
+                });
+            }
+
+            var commodity = await db.Set<EnergyCommodity>()
+                .SingleOrDefaultAsync(x => x.Id == input.CommodityId && x.IsActive, cancellationToken);
+
+            if (commodity is null)
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["records"] = ["One of the selected energy commodities is unavailable."]
+                });
+
+            var unit = input.Unit.Trim();
+            var factor = await db.Set<ConversionFactor>()
+                .Where(x => x.CommodityId == commodity.Id &&
+                            x.FromUnit == unit &&
+                            x.EffectiveFrom <= period.EndDate &&
+                            (!x.EffectiveTo.HasValue || x.EffectiveTo >= period.StartDate))
+                .OrderByDescending(x => x.EffectiveFrom)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (factor is null)
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["records"] = [$"No conversion factor is configured for {commodity.Name} ({unit}) in this reporting period."]
+                });
+
+            validatedRecords.Add((commodity.Id, flowType, input, factor));
+        }
+
+        var existingRecords = await db.Set<EnergyRecord>()
+            .Where(x => x.SubmissionId == submissionId)
+            .ToListAsync(cancellationToken);
+        db.RemoveRange(existingRecords);
+
+        foreach (var record in validatedRecords)
+        {
+            db.Set<EnergyRecord>().Add(new EnergyRecord(
+                submission.Id,
+                record.CommodityId,
+                record.FlowType,
+                record.Input.Quantity,
+                record.Input.Unit,
+                record.Factor));
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        db.Set<AuditEvent>().Add(new AuditEvent(
+            userId.ToString(),
+            "SubmissionCorrectionsUpdated",
+            nameof(EnergySubmission),
+            submission.Id,
+            now,
+            correlationId: context.TraceIdentifier));
+
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.Ok(new { submission.Id, status = submission.Status.ToString() });
+    }
+
     private static Task<IResult> GetReviewRecordsAsync(
         Guid submissionId,
         HttpContext context,
@@ -297,6 +426,7 @@ public static class SubmissionEndpoints
                 record => record.CommodityId,
                 commodity => commodity.Id,
                 (record, commodity) => new EnergyRecordDetails(
+                    record.CommodityId,
                     commodity.Name,
                     record.FlowType.ToString(),
                     record.Quantity,

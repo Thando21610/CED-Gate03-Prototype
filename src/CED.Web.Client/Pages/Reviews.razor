@@ -76,7 +76,7 @@ else
                 {
                     <div class="field-group mt-3">
                         <label>Review comments</label>
-                        <InputTextArea class="form-control" rows="3" @bind-Value="comments[item.Id]" placeholder="Explain your findings and any action the provider needs to take." />
+                        <textarea class="form-control" rows="3" value="@GetComment(item.Id)" @oninput="e => SetComment(item.Id, e.Value?.ToString())" placeholder="Explain your findings and any action the provider needs to take." aria-label="Review comments"></textarea>
                     </div>
                     <div class="workflow-actions">
                         <button class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick='() => DecideAsync(item.Id, "RequestCorrection")'>
@@ -143,6 +143,10 @@ else
         else
             SetMessage(result.Message, true);
     }
+
+    private string GetComment(Guid id) => comments.GetValueOrDefault(id, string.Empty);
+
+    private void SetComment(Guid id, string? value) => comments[id] = value ?? string.Empty;
 
     private async Task StartReviewAsync(Guid id)
     {

@@ -1,4 +1,5 @@
 using CED.Web.Components;
+using CED.Web.Client.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 

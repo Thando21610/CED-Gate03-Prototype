@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject CedApiClient Api
+@inject CED.Web.Services.CedSessionStore SessionStore
 @inject NavigationManager Navigation
 
 <aside class="ced-sidebar">
@@ -46,7 +47,7 @@
                 <span class="avatar-circle">@Initials</span>
                 <span class="sidebar-user-copy"><strong>@Api.DisplayName</strong><small>@Api.Role</small></span>
             </div>
-            <button class="sidebar-logout" @onclick="Logout">
+            <button class="sidebar-logout" @onclick="LogoutAsync">
                 <span class="material-symbols-outlined">logout</span> Sign out
             </button>
         </div>
@@ -74,9 +75,10 @@
 
     private void OnAuthenticationChanged() => _ = InvokeAsync(StateHasChanged);
 
-    private void Logout()
+    private async Task LogoutAsync()
     {
         Api.Logout();
+        await SessionStore.ClearAsync();
         Navigation.NavigateTo("/login");
     }
 

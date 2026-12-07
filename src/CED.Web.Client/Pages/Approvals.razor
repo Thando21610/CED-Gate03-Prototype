@@ -1,6 +1,7 @@
 @page "/approvals"
 @inject CedApiClient Api
 @inject NavigationManager Navigation
+@inject Microsoft.JSInterop.IJSRuntime JS
 
 <PageTitle>Approval queue | CED Central Energy Database</PageTitle>
 
@@ -122,6 +123,14 @@ else
 
     private async Task DecideAsync(Guid id, string decision)
     {
+        var reference = items.FirstOrDefault(x => x.Id == id)?.Reference ?? "this submission";
+        var action = decision == "Approve" ? "approve" : "reject";
+        var warning = decision == "Approve"
+            ? "This will record the final approval decision."
+            : "This will record a final rejection decision.";
+        if (!await JS.InvokeAsync<bool>("confirm", $"Are you sure you want to {action} {reference}? {warning}"))
+            return;
+
         busy = true;
         var result = await Api.PostAsync($"/api/approvals/{id}/decision", new ApprovalRequestDto(decision));
         busy = false;

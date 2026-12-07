@@ -104,7 +104,7 @@ We are building the POC as a .NET 10 modular monolith split into a Blazor Web ho
 
 ### Clean Architecture diagram
 
-\`\`\`mermaid
+```mermaid
 flowchart TB
     USER["Provider, Reviewer, Approver, Administrator"]
     WEB["CED.Web - Blazor Interactive Server"]
@@ -123,11 +123,11 @@ flowchart TB
     API --> INFRA
     INFRA --> DOMAIN
     INFRA --> DB
-\`\`\`
+```
 
 ### Runtime request flow
 
-\`\`\`mermaid
+```mermaid
 sequenceDiagram
     actor User
     participant UI as Blazor workspace
@@ -151,7 +151,7 @@ sequenceDiagram
     DB-->>API: Saved result
     API-->>Client: Success or safe validation response
     Client-->>UI: Show plain-language feedback
-\`\`\`
+```
 
 ### Project structure
 

@@ -18,6 +18,9 @@ public static class DependencyInjection
         services.AddDbContext<CEDDbContext>(options =>
             options.UseSqlite(connectionString));
 
+        services.AddScoped<DbContext>(sp =>
+            sp.GetRequiredService<CEDDbContext>());
+
         return services;
     }
 }

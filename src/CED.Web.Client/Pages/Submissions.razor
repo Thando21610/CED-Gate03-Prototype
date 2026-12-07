@@ -103,8 +103,12 @@ else
                 <small class="muted">Illustrative conversion factors are clearly flagged in this POC.</small>
                 <button class="btn btn-primary" type="button" disabled="@saving" @onclick="CreateAsync">
                     @if (saving) { <span class="spinner-border spinner-border-sm me-2"></span> }
-                    Save draft
+                    @(editingSubmissionId.HasValue ? "Save corrections" : "Save draft")
                 </button>
+                @if (editingSubmissionId.HasValue)
+                {
+                    <button class="btn btn-outline-secondary" type="button" @onclick="CancelCorrectionEdit">Cancel edit</button>
+                }
             </div>
         }
     </section>
@@ -165,7 +169,8 @@ else
     ];
 
     private ReferenceDataDto? referenceData;
-    private Guid reportingPeriodId;\n    private Guid? editingSubmissionId;
+    private Guid reportingPeriodId;
+    private Guid? editingSubmissionId;
     private readonly List<RecordForm> records = [];
     private List<SubmissionListItemDto> submissions = [];
     private bool loading = true;

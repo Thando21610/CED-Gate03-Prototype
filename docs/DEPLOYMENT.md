@@ -68,9 +68,7 @@ Use IIS application-pool environment variables, protected configuration or an ap
 
 ### Important startup behaviour
 
-The API applies migrations and seeds only when `ASPNETCORE_ENVIRONMENT=Development`. A hosted environment will not automatically migrate or seed. This is intentional for controlled deployment, but a release process must explicitly apply a reviewed migration before the new application version starts.
-
-For a POC demo, create the database through the approved deployment process and seed demo data in an isolated setup step. Do not set Production to Development just to trigger seeding.
+The API applies migrations and seeds automatically in `Development`. For a controlled, isolated Railway POC only, it also supports opt-in seeding when `ASPNETCORE_ENVIRONMENT=Staging` and `CED_ENABLE_DEMO_SEEDING=true`. The flag is ignored in `Production`. Set `CED_DEMO_PASSWORD=Demo@2026` to align the four seeded role accounts. Never enable demo seeding for production or a database containing real information.
 
 ## 5. Build and publish
 
@@ -121,8 +119,8 @@ Before SQL Server production use, implement a provider-selection abstraction, SQ
 ## 8. Post-deployment smoke and regression checks
 
 - [ ] Web host loads over HTTPS and static theme/icon assets render.
-- [ ] API health endpoint responds. Note: current `/health` is metadata-only and does not prove DB readiness.
-- [ ] API can authenticate against the database; add a real readiness endpoint before production.
+- [ ] API `/health` liveness endpoint responds.
+- [ ] API `/health/ready` returns HTTP 200 only when the database can be reached; verify HTTP 503 with the database unavailable.
 - [ ] Provider can sign in, create a draft, add a valid energy record and submit.
 - [ ] Reviewer can inspect, start review and request correction.
 - [ ] Provider can edit the correction and resubmit.
@@ -143,7 +141,44 @@ Before SQL Server production use, implement a provider-selection abstraction, SQ
 5. Restore the last verified database backup only when required and with an approved data-loss decision.
 6. Re-run smoke tests and record the incident, release SHA and recovery outcome.
 
-## 10. Production gates still outstanding
+## 10. Controlled Railway + Cloudflare POC deployment
+
+The current .NET architecture can be hosted as two Railway services from this repository: one for the Interactive Server Web host and one for the API. Use a Railway persistent volume for the API's SQLite file and keep the API to **one replica**. Do not use Cloudflare Pages as the host for the current Interactive Server app; Pages is for static assets/sites or a future separately re-architected WebAssembly frontend.
+
+### Railway services
+
+1. Create a private Railway project linked to this GitHub repository.
+2. Create an **API** service using the repository root as build context and `deploy/Dockerfile.api` as its Dockerfile path.
+3. Attach a persistent volume mounted at `/data`. Keep one API replica while using SQLite.
+4. Set API variables:
+
+   | Variable | POC test value / purpose |
+   | --- | --- |
+   | `ASPNETCORE_ENVIRONMENT` | `Staging` |
+   | `ASPNETCORE_HTTP_PORTS` | `8080` |
+   | `ConnectionStrings__DefaultConnection` | `Data Source=/data/ced-gate03.db` |
+   | `CED_ENABLE_DEMO_SEEDING` | `true` (isolated test database only) |
+   | `CED_DEMO_PASSWORD` | `Demo@2026` (POC demo accounts only) |
+   | `Jwt__SigningKey` | A unique random secret of at least 32 bytes; generate and store in Railway variables, never in Git |
+
+5. Deploy the API and verify both `/health` and `/health/ready` on its Railway HTTPS domain. Check logs for migrations and seed completion.
+6. Create a **Web** service from the same repository using `deploy/Dockerfile.web` and set `ApiBaseUrl` to the API's HTTPS origin, including the trailing slash. Set `ASPNETCORE_ENVIRONMENT=Staging` and `ASPNETCORE_HTTP_PORTS=8080`.
+7. Deploy Web and verify that its root route loads the CED dashboard entry point and `/login` works. Keep one Web replica for the POC because interactive server circuits are in-memory; multi-replica hosting needs a tested SignalR scale-out/session strategy.
+8. Add the Railway-provided Web hostname as a custom domain in Cloudflare DNS using the CNAME target Railway supplies. Complete Railway domain verification first, use Cloudflare SSL/TLS **Full (strict)**, and verify SignalR/WebSocket connectivity through the proxy. Do not configure a Cloudflare Pages project for this server-rendered app.
+
+### Demo login verification
+
+Sign in separately as `provider@ced.demo`, `reviewer@ced.demo`, `approver@ced.demo` and `admin@ced.demo`, using the POC-only password `Demo@2026`. Complete the provider → reviewer → provider correction/resubmission → reviewer recommendation → independent approver decision journey. Verify each role sees only its permitted navigation and that API requests return 403 for prohibited role/route combinations. Delete the test Railway volume/database before reusing the environment for a clean acceptance run.
+
+### Important hosting boundaries
+
+- SQLite requires persistent storage and a single API replica. It is only a temporary POC deployment choice, not the DEE production database design.
+- The Web service makes server-to-server API calls; keep the API HTTPS URL in Railway variables and do not place the JWT signing key in the Web service.
+- Use Railway variables for secrets. Never add them to GitHub files, Docker build arguments, screenshots or logs.
+- Cloudflare is the DNS/edge layer; Railway runs both .NET processes. Cloudflare Pages is not the runtime for this Interactive Server application.
+- The repository's Dockerfiles are build/deploy packaging only. Run browser, security, backup/restore and workflow acceptance tests before sharing the test URL.
+
+## 11. Production gates still outstanding
 
 - SQL Server provider and migrations.
 - Entra ID SSO and individual identities; remove shared demo password.
@@ -156,4 +191,4 @@ Before SQL Server production use, implement a provider-selection abstraction, SQ
 - Monitoring, alerting, backup restore, DR and operational ownership.
 - DEE UAT, training, handover and formal go-live authorization.
 
-**Deployment decision:** the current repository may be used for an isolated, controlled demonstration after environment-specific verification. It must not be represented as production-ready or as completion of the full DEE tender scope.
+**Deployment decision:** the current repository may be used for an isolated, controlled Railway demonstration after the Docker build, live browser, database backup/restore and workflow acceptance checks have passed. It must not be represented as production-ready or as completion of the full DEE tender scope.

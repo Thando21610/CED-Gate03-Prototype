@@ -13,7 +13,7 @@ namespace CED.Api.Tests;
 
 public sealed class CedApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    public const string DemoPassword = "Integration-test-password-2026!";
+    public const string DemoPassword = "Demo@2026";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

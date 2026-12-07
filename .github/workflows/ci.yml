@@ -47,7 +47,7 @@ jobs:
       - name: Run responsive role-based browser smoke tests
         shell: bash
         env:
-          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_ENVIRONMENT: Testing
           CED_DEMO_PASSWORD: Demo@2026
           Jwt__Issuer: CED-Gate03
           Jwt__Audience: CED-Gate03.Client

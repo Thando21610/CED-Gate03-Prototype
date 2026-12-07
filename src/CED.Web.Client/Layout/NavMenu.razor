@@ -2,6 +2,7 @@
 @inject CedApiClient Api
 @inject ICedSessionStore SessionStore
 @inject NavigationManager Navigation
+@using System.Threading
 
 <aside class="ced-sidebar">
     <a class="ced-brand" href="/">
@@ -68,12 +69,71 @@
         : string.Concat(Api.DisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Take(2).Select(x => char.ToUpperInvariant(x[0])));
 
+    private CancellationTokenSource? expiryCancellation;
+
     protected override void OnInitialized()
     {
         Api.AuthenticationChanged += OnAuthenticationChanged;
+        Api.SessionExpired += OnSessionExpired;
+        if (Api.IsAuthenticated)
+            ScheduleExpiry();
     }
 
-    private void OnAuthenticationChanged() => _ = InvokeAsync(StateHasChanged);
+    private void OnAuthenticationChanged() => _ = InvokeAsync(() =>
+    {
+        if (Api.IsAuthenticated)
+            ScheduleExpiry();
+        else
+            CancelExpiry();
+
+        StateHasChanged();
+    });
+
+    private void ScheduleExpiry()
+    {
+        CancelExpiry();
+        var expiresAtUtc = Api.ExpiresAtUtc;
+        expiryCancellation = new CancellationTokenSource();
+        _ = ExpireAtAsync(expiresAtUtc, expiryCancellation.Token);
+    }
+
+    private async Task ExpireAtAsync(DateTimeOffset expiresAtUtc, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var delay = expiresAtUtc - DateTimeOffset.UtcNow;
+            if (delay > TimeSpan.Zero)
+                await Task.Delay(delay, cancellationToken);
+
+            await InvokeAsync(() =>
+            {
+                if (Api.ExpiresAtUtc == expiresAtUtc &&
+                    expiresAtUtc <= DateTimeOffset.UtcNow)
+                {
+                    Api.ExpireSession();
+                }
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            // A refreshed or signed-out session cancels the previous expiry check.
+        }
+    }
+
+    private void OnSessionExpired() => _ = InvokeAsync(async () =>
+    {
+        CancelExpiry();
+        await SessionStore.ClearAsync();
+        Navigation.NavigateTo("/login?reason=session-ended");
+        StateHasChanged();
+    });
+
+    private void CancelExpiry()
+    {
+        expiryCancellation?.Cancel();
+        expiryCancellation?.Dispose();
+        expiryCancellation = null;
+    }
 
     private async Task LogoutAsync()
     {
@@ -85,5 +145,7 @@
     public void Dispose()
     {
         Api.AuthenticationChanged -= OnAuthenticationChanged;
+        Api.SessionExpired -= OnSessionExpired;
+        CancelExpiry();
     }
 }

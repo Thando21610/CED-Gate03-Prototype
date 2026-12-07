@@ -97,6 +97,33 @@ public sealed class SubmissionWorkflowTests(CedApiFactory factory)
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    [Fact]
+    public async Task ProviderCannotCreateSubmissionWithZeroQuantity()
+    {
+        using var provider = factory.CreateClient();
+        await SignInAsync(provider, "provider@ced.demo");
+
+        var referenceData = await provider.GetFromJsonAsync<ReferenceDataResponse>("/api/reference-data");
+        Assert.NotNull(referenceData);
+
+        var period = Assert.Single(referenceData.ReportingPeriods, x => x.Year == 2026);
+        var commodity = Assert.Single(referenceData.Commodities, x => x.Code == "ELECTRICITY");
+
+        var response = await provider.PostAsJsonAsync(
+            "/api/submissions/",
+            new CreateSubmissionRequest(
+                period.Id,
+                [
+                    new EnergyRecordInput(
+                        commodity.Id,
+                        "FinalConsumption",
+                        0m,
+                        commodity.BaseUnit)
+                ]));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     private async Task SignInAsync(HttpClient client, string email)
     {
         var response = await client.PostAsJsonAsync(

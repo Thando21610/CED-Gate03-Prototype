@@ -1,109 +1,189 @@
 # Central Energy Database (CED) — Gate 03 Proof of Concept
 
-GreenBDG Africa · Central Energy Database · Gate 03 POC
+**GreenBDG Africa (Pty) Ltd · Department of Electricity and Energy (DEE) · Energy Planning Chief Directorate**
 
-> **Status:** Functional proof of concept. This repository is not a production deployment. Production hosting, operational controls, external integrations, security review and business acceptance remain outstanding.
+> **Release status: POC only — not approved for production.** This repository demonstrates selected Gate 03 workflows. It is not the complete 12-month DEE programme, and it does not yet implement every capability described in the project proposal or tender requirements.
 
-## 1. Purpose
+## 1. Purpose and proposal alignment
 
-The CED POC demonstrates a controlled energy-reporting workflow across four roles:
+The Central Energy Database (CED) is intended to become an authoritative, governed repository for energy information supporting national energy planning, the Integrated Energy Plan, energy balances, indicators and reporting obligations.
 
-1. **Provider** — creates energy submissions, adds commodity/flow records and submits reports.
-2. **Reviewer** — independently inspects submitted records, requests corrections or recommends approval.
-3. **Approver** — independently approves or rejects a report recommended by a reviewer.
-4. **Administrator** — monitors organisation-level submission and user-assignment totals.
+This Gate 03 prototype demonstrates a focused, end-to-end reporting and maker-checker workflow using sample data. It is a technical proof of concept, not evidence that the full tender scope has been delivered or accepted.
 
-The workflow enforces organisation scoping and maker-checker separation. A provider cannot review their own submission, and the approver must be different from both the submitting provider and assigned reviewer.
+### Prototype capability boundary
 
-## 2. Solution architecture
+| Proposal / TOR capability | Gate 03 POC position |
+| --- | --- |
+| Role-based provider submission | Implemented for the demonstrated workflow |
+| Independent review and approval | Implemented with maker-checker checks |
+| Organisation-scoped records | Implemented in the current API workflow |
+| Audit events | Implemented for key authentication and workflow actions |
+| Commodity, flow and energy record capture | Basic illustrative workflow implemented |
+| Conversion to terajoules | Demonstrated using seeded illustrative factors; not approved national factors |
+| Energy Balance builder and historical IEA trends | Not implemented |
+| Full energy / energy-efficiency indicator engine | Not implemented |
+| Excel/PDF historical data migration and ETL | Not implemented |
+| Document repository and secure upload | Not implemented; document metadata entity is not a document-management service |
+| Microsoft Entra ID SSO | Not integrated; local JWT demo authentication is used |
+| SharePoint Online / Exchange Online | Not integrated |
+| Power BI dashboards | Not integrated |
+| Power Platform forms / automation | Not integrated |
+| Hangfire persisted background processing and fail-over | Not implemented |
+| Full administrator user/organisation management | Not implemented; current administrator view is monitoring only |
+| SQL Server operational store / Azure SQL analytical store | Not implemented; current persistence is SQLite |
+| IIS / Windows Server production hosting | Not deployed or verified |
+| Production security, performance, DR and UAT | Outstanding |
 
-The solution is a .NET 10 modular monolith with a separate REST API and Blazor Web App.
+Use this table as the honest boundary for demonstrations, tender evidence and release planning. All demo energy values and conversion factors are illustrative and must never be presented as official DEE statistics.
+
+## 2. User roles and responsibilities
+
+| Role | What the user does | Main workspace |
+| --- | --- | --- |
+| **Provider** | Creates a reporting draft, selects an open reporting period, captures commodity/flow/quantity/unit records, saves, submits and responds to correction requests. | Overview and My submissions |
+| **Reviewer** | Opens the review queue, inspects submitted records, starts a review, records comments, then requests corrections or recommends approval. | Overview and Review queue |
+| **Approver** | Independently inspects a reviewer-recommended submission and records the final approval or rejection. | Overview and Approval queue |
+| **Administrator** | Monitors organisation-level submission totals, status counts and active user assignments. This POC does not provide full user provisioning or configuration management. | Overview and Administration |
+
+### Maker-checker rules
+
+- A Provider cannot review their own submission.
+- The Reviewer must be the reviewer assigned when the review is started.
+- An Approver must be different from both the submitting Provider and the assigned Reviewer.
+- Workflow records are filtered using the organisation scope in the signed identity token.
+- UI visibility is not a security boundary: API authorization and domain checks must enforce the rules.
+
+## 3. End-to-end user journey
+
+1. **Sign in:** each user signs in with their role-specific demo email and the shared development password configured locally.
+2. **Provider prepares a report:** select an open reporting period; add at least one energy record; choose commodity and flow; enter a positive quantity and unit; save the draft.
+3. **Provider submits:** submit the draft. The report moves to Submitted or Resubmitted and appears in the review queue.
+4. **Reviewer starts review:** inspect the record details and start the review. The report moves to Under Review.
+5. **Reviewer decides:**
+   - Request Correction: comments are required; the Provider edits the returned record set and submits it again.
+   - Recommend Approval: comments are required; the report moves to Recommended for Approval.
+6. **Approver decides:** inspect the records and approve or reject the recommended submission. The approver is independent of the Provider and Reviewer.
+7. **Provider and Administrator track progress:** the Provider sees the final status in submission history; the Administrator sees organisation-level totals.
+8. **Audit trail:** key workflow actions are written to audit events for traceability.
+
+### Workflow state diagram
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draft: Provider creates
+    Draft --> Submitted: Provider submits
+    Submitted --> UnderReview: Reviewer starts
+    Resubmitted --> UnderReview: Reviewer starts
+    UnderReview --> CorrectionRequested: Reviewer requests correction
+    CorrectionRequested --> Resubmitted: Provider updates and submits
+    UnderReview --> RecommendedForApproval: Reviewer recommends
+    RecommendedForApproval --> Approved: Independent approver approves
+    RecommendedForApproval --> Rejected: Independent approver rejects
+    Approved --> [*]
+    Rejected --> [*]
+```
+
+## 4. Architecture
+
+The codebase is a .NET 10 modular monolith split into a Blazor Web host, a REST API and Clean Architecture-oriented projects. The Application project is currently a boundary/project shell; do not infer that all use cases have already been moved into it.
+
+### Clean Architecture diagram
+
+```mermaid
+flowchart TB
+    subgraph Presentation["Presentation"]
+        WEB["Blazor Web App\nInteractive Server"]
+        API["ASP.NET Core Minimal API\nJWT · Policies · Rate limiting"]
+    end
+
+    subgraph ApplicationBoundary["Application boundary"]
+        APP["CED.Application\nUse cases / orchestration\n(partial POC foundation)"]
+    end
+
+    subgraph Core["Domain core"]
+        DOMAIN["CED.Domain\nEntities · Enums · Business rules"]
+    end
+
+    subgraph Infrastructure["Infrastructure"]
+        EF["EF Core 10\nEntity configurations"]
+        MIG["EF Core migrations"]
+        SEED["Development demo seeder"]
+        DB[("SQLite POC database")]
+    end
+
+    WEB -->|"HTTP / JSON + bearer token"| API
+    API --> APP
+    APP --> DOMAIN
+    API --> EF
+    EF --> DOMAIN
+    EF --> DB
+    MIG --> DB
+    SEED --> DB
+```
+
+### Runtime request flow
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Browser as Blazor UI
+    participant Client as CedApiClient
+    participant API as CED API
+    participant Auth as JWT / Role policy
+    participant DB as EF Core / SQLite
+
+    User->>Browser: Sign in
+    Browser->>Client: POST /api/auth/login
+    Client->>API: Credentials
+    API->>DB: Verify account and active organisation assignment
+    API-->>Client: JWT + role + organisation scope
+    Client-->>Browser: Authenticated workspace
+    User->>Browser: Perform role action
+    Browser->>Client: API request
+    Client->>API: Bearer token + request
+    API->>Auth: Validate token and role
+    Auth-->>API: Principal and organisation scope
+    API->>DB: Apply workflow and persistence rules
+    DB-->>API: Result
+    API-->>Client: Success / validation / problem response
+    Client-->>Browser: Friendly status message
+```
+
+### Project structure
 
 | Project | Responsibility |
 | --- | --- |
-| `src/CED.Domain` | Domain entities, roles, statuses and business rules |
-| `src/CED.Application` | Application-layer project and use-case boundary |
-| `src/CED.Infrastructure` | EF Core persistence, entity configuration, migrations and demo seeding |
-| `src/CED.Api` | REST endpoints, JWT authentication, authorization, rate limiting and API error handling |
-| `src/CED.Web.Client` | Blazor pages, role-aware navigation and scoped API client |
-| `src/CED.Web` | Interactive server host and API client configuration |
-| `tests/CED.Domain.Tests` | Domain behaviour tests |
-| `tests/CED.Application.Tests` | Application-layer tests |
-| `tests/CED.Api.Tests` | Password hashing and JWT token tests |
+| `CED.Domain` | Core entities, roles, statuses and domain behaviour |
+| `CED.Application` | Application/use-case boundary; currently limited |
+| `CED.Infrastructure` | EF Core context, configurations, migrations and demo seeding |
+| `CED.Api` | REST endpoints, JWT, role policies, rate limiting and API error handling |
+| `CED.Web.Client` | Blazor pages, role-aware navigation, forms and API client |
+| `CED.Web` | Interactive Server host, shared theme assets and API client configuration |
+| `CED.Domain.Tests` | Domain behaviour tests |
+| `CED.Application.Tests` | Application project tests; currently minimal |
+| `CED.Api.Tests` | API authentication and workflow integration tests |
 
 **Technology:** .NET 10, ASP.NET Core Minimal APIs, Blazor Interactive Server, EF Core 10, SQLite, JWT bearer authentication and xUnit.
 
-The API currently uses SQLite for the POC. SQL Server 2025 is a potential production target subject to architecture, licensing and infrastructure approval.
+## 5. UI and interaction standards
 
-## 3. Current capabilities
+The POC uses a shared navy / teal / neutral visual theme, Material Symbols iconography, responsive navigation, cards, status chips, tables, loading/empty states, field feedback and dismissible success/warning/error notifications.
 
-### Authentication and security
+UI acceptance expectations for future changes:
 
-- Password hashes use PBKDF2-SHA256 with per-password salts.
-- JWT bearer tokens validate issuer, audience, signing key and expiry.
-- Role policies protect Provider, Reviewer, Approver and Administrator routes.
-- The token contains the user's organisation scope; workflow queries filter by that scope.
-- Login attempts are limited to 10 per minute per client IP.
-- Successful login and workflow actions create audit events.
-- Login responses are marked `no-store`.
-- Unexpected API exceptions are logged with a trace ID and returned as generic problem details; raw exception messages are not returned to API clients.
+- Keep iconography, spacing, typography, focus states and colours consistent with the shared theme in `src/CED.Web/wwwroot/app.css`.
+- Pair status colour with readable status text; never communicate status by colour alone.
+- Keep forms short and grouped by task, with clear labels, helpful examples and field-level errors.
+- Disable duplicate submissions while an action is in progress and show a clear progress state.
+- Use plain-language feedback; do not expose exception messages, stack traces, SQL or internal identifiers to end users.
+- Ensure keyboard access, visible focus, semantic labels, responsive small-screen layouts and horizontally scrollable data tables where needed.
+- Keep success, warning and error feedback dismissible and associated with the action that caused it.
 
-### Submission workflow
+The visual theme is present in the POC; accessibility, browser/device coverage and formal UX acceptance still require dedicated testing.
 
-- Providers can create drafts for open reporting periods.
-- Each submission can contain up to 100 energy records.
-- Records capture commodity, energy flow, quantity and unit.
-- Conversion factors are selected by commodity, unit and reporting-period overlap.
-- Providers can submit drafts and update records returned for correction.
-- Reviewers can inspect energy records, start a review, request corrections or recommend approval.
-- Approvers can inspect records and approve or reject eligible submissions.
-- Status changes and key actions are recorded in the audit log.
+## 6. Demo accounts
 
-### User interface
-
-- Responsive Blazor workspace with role-aware navigation and dashboards.
-- Sign-in page for the four demo roles.
-- Provider submission creation, history and correction editing.
-- Reviewer queue, record inspection and decision controls.
-- Approver queue, record inspection and final decision controls.
-- Administrator organisation overview.
-- Material Symbols icons, status chips with text, field-level form feedback and dismissible success/warning/error toasts.
-
-## 4. Workflow and statuses
-
-```text
-Provider creates Draft
-        |
-        v
-Provider submits
-        |
-        v
-Submitted / Resubmitted
-        |
-        v
-Reviewer starts review
-        |
-        +---- Request correction ----> CorrectionRequested
-        |                                  |
-        |                                  v
-        |                         Provider edits records
-        |                                  |
-        |                                  v
-        |                              Resubmitted
-        |
-        +---- Recommend approval ---> RecommendedForApproval
-                                           |
-                                           v
-                                      Approver decision
-                                      /             \
-                                  Approved         Rejected
-```
-
-The domain also supports the `UnderReview` state and tracks the reviewer assigned to the submission. A review decision requires that same reviewer.
-
-## 5. Demo accounts
-
-The development seeder creates these role-specific accounts and assigns them to the demo utility organisation:
+The development seeder creates the following role-specific accounts and assigns them to the demo utility organisation:
 
 | Role | Email |
 | --- | --- |
@@ -112,20 +192,17 @@ The development seeder creates these role-specific accounts and assigns them to 
 | Approver | `approver@ced.demo` |
 | Administrator | `admin@ced.demo` |
 
-All four demo accounts use the **same password supplied through the local `CED_DEMO_PASSWORD` setting**. The password is deliberately not stored in source control or printed in this README.
+All four use the same password supplied through the local `CED_DEMO_PASSWORD` setting. The password is intentionally not stored in source control or printed here. These shared accounts are for isolated demonstrations only; they are not acceptable production identities.
 
-Demo data is illustrative and must not be treated as actual utility or national energy statistics.
-
-## 6. Local setup
+## 7. Local development setup
 
 ### Prerequisites
 
 - .NET SDK 10.0.x
 - Git
-- SQLite support (included through the EF Core SQLite provider)
-- Two terminals for running the API and web host
+- Two terminals for the API and web host
 
-Clone the repository and restore packages:
+Clone and restore:
 
 ```bash
 git clone https://github.com/Thando21610/CED-Gate03-Prototype.git
@@ -133,52 +210,31 @@ cd CED-Gate03-Prototype
 dotnet restore CED.slnx
 ```
 
-### Configure local secrets
-
-Use .NET User Secrets for local development. Do not commit passwords or JWT signing keys.
+Configure local secrets (do not commit passwords or signing keys):
 
 ```bash
 dotnet user-secrets init --project src/CED.Api/CED.Api.csproj
-dotnet user-secrets set "CED_DEMO_PASSWORD" "<your-shared-demo-password>" --project src/CED.Api/CED.Api.csproj
+dotnet user-secrets set "CED_DEMO_PASSWORD" "<your-local-demo-password>" --project src/CED.Api/CED.Api.csproj
 dotnet user-secrets set "Jwt:SigningKey" "<at-least-32-byte-random-secret>" --project src/CED.Api/CED.Api.csproj
 ```
 
-The same configured demo password is used by all four role-specific accounts. The JWT signing key must be at least 32 bytes. In deployed environments, supply equivalent values through the platform's secret manager or environment variables:
-
-- `CED_DEMO_PASSWORD`
-- `Jwt__SigningKey`
-
-JWT issuer and audience default to `CED-Gate03` and `CED-Gate03.Client` in `JwtOptions`.
-
-### Run the API
-
-In terminal 1:
+Run the API in terminal 1:
 
 ```bash
 dotnet run --project src/CED.Api/CED.Api.csproj
 ```
 
-The API development startup applies EF Core migrations and seeds demo data. The default local health endpoint is:
+In Development, the API applies EF Core migrations and seeds demo data. The default health URL is `http://localhost:5291/health`. OpenAPI is exposed in Development at `/openapi/v1.json`.
 
-- `http://localhost:5291/health`
-
-OpenAPI is exposed in Development at `/openapi/v1.json`.
-
-### Run the web application
-
-In terminal 2:
+Run the web host in terminal 2:
 
 ```bash
 dotnet run --project src/CED.Web/CED.Web.csproj
 ```
 
-The web host uses `ApiBaseUrl` from `src/CED.Web/appsettings.json`, defaulting to `http://localhost:5291/`. Override it with the `ApiBaseUrl` configuration value when the API is hosted elsewhere.
+The web host reads `ApiBaseUrl` from `src/CED.Web/appsettings.json` (default `http://localhost:5291/`). Override this configuration for a different API address.
 
-Open the HTTP or HTTPS address printed by the web host and sign in with one of the demo email addresses above.
-
-## 7. API route summary
-
-All routes except health and login require a valid bearer token unless a role is explicitly stated otherwise.
+## 8. API route summary
 
 | Method | Route | Access |
 | --- | --- | --- |
@@ -200,67 +256,71 @@ All routes except health and login require a valid bearer token unless a role is
 | POST | `/api/approvals/{id}/decision` | Approver |
 | GET | `/api/admin/overview` | Administrator |
 
-Workflow endpoints enforce organisation scope from the signed JWT. Do not rely on UI navigation as an authorization control.
+All workflow endpoints must enforce the organisation scope from the signed JWT. Refer to endpoint code and tests for the exact authorization behaviour.
 
-## 8. Database and migrations
+## 9. Database and migrations
 
-- Local POC provider: SQLite.
+- Current POC provider: SQLite via EF Core.
 - Default database file: `src/CED.Api/ced-gate03.db` (local runtime data; do not commit it).
-- EF Core migrations are under `src/CED.Infrastructure/Persistence/Migrations`.
-- In Development, the API applies migrations and seeds demo data at startup.
-- For controlled environments, run migrations through an approved release process rather than relying on application startup.
+- Migrations: `src/CED.Infrastructure/Persistence/Migrations`.
+- Development startup applies migrations and seeds demo records.
+- The current infrastructure registration uses `UseSqlite`; SQL Server is **not** a configuration-only switch today.
+- The health route currently reports service metadata; it is not a database readiness probe and must not be used alone to prove database connectivity.
 
-Example migration command:
+Apply migrations locally:
 
 ```bash
 dotnet ef database update --project src/CED.Infrastructure/CED.Infrastructure.csproj --startup-project src/CED.Api/CED.Api.csproj
 ```
 
-## 9. Tests and continuous integration
+Before production, implement and test a SQL Server provider/configuration path, validate all provider-specific migrations and indexes, choose a controlled migration execution strategy, and add a health/readiness check that actually opens the database connection.
 
-Run the complete test suite:
+## 10. Tests and CI
 
-```bash
-dotnet test CED.slnx
-```
-
-Build the solution:
+Run locally:
 
 ```bash
 dotnet build CED.slnx --configuration Release
+dotnet test CED.slnx --configuration Release
 ```
 
-GitHub Actions workflow: `.github/workflows/ci.yml`
+GitHub Actions workflow: `.github/workflows/ci.yml`. It restores, builds and tests the solution on pushes to `main` and `feature/**`, and on pull requests to `main`.
 
-The workflow restores, builds and tests the full `CED.slnx` on pushes to `main` and `feature/**` branches, and on pull requests targeting `main`. Sprint PRs must pass the workflow before merge.
+The API integration suite includes a Provider → Reviewer → Approver success journey, invalid-credential coverage and a regression check that rejects zero-quantity energy records. This is useful regression coverage, but it is not a substitute for a complete browser-driven end-to-end suite, cross-organisation authorization matrix, migration upgrade/rollback tests, security testing or UAT.
 
-## 10. POC assumptions and limitations
+## 11. Deployment guide
 
-- The seeded conversion factors are illustrative and are not approved national or regulatory factors. Validate factor provenance, units, effective dates and governance before real reporting.
-- External Microsoft Entra ID, SharePoint, Exchange and Power BI integrations are not connected; they remain simulated or out of scope for this POC.
-- Document metadata exists in the domain, but a production document upload, malware scanning, retention and storage workflow is not delivered.
-- The administrator screen currently provides organisation-level metrics; it is not a full user/organisation management console.
-- The browser UI keeps the JWT in an in-memory, circuit-scoped API client. Refreshing the browser or reconnecting a new circuit requires signing in again. A production design needs an approved secure session/token strategy.
-- The demo accounts share one configured development password. Production identities must use individual credentials and an approved identity provider.
-- SQLite and the local file database are for development and demonstration only.
-- No production deployment has been performed. Hosting, secrets, TLS, monitoring, backups, disaster recovery, penetration testing, data protection review, load testing and user acceptance remain outstanding.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for a step-by-step, environment-based deployment runbook, including the ShopPulse-style GitHub-to-host workflow and the important hosting differences for this Blazor Interactive Server + API application.
 
-## 11. Production-readiness checklist
+**Do not deploy this POC to a public production environment yet.** The runbook distinguishes a controlled demonstration deployment from a DEE production deployment and lists the required gates.
 
-Before any production deployment:
+## 12. Known limitations and release blockers
 
-- [ ] Confirm business rules, workflow states, reporting periods and energy commodity taxonomy with stakeholders.
-- [ ] Approve authoritative conversion factors, provenance and versioning.
-- [ ] Select and configure the production database and migration strategy.
-- [ ] Integrate the approved identity provider and remove shared demo credentials.
-- [ ] Implement secure browser sessions/token lifecycle and CSRF protections for the chosen architecture.
-- [ ] Complete organisation/user administration and least-privilege access reviews.
-- [ ] Implement secure document storage, malware scanning, retention and access controls if required.
-- [ ] Replace simulated integrations with approved, tested integrations.
-- [ ] Add comprehensive API and end-to-end tests for cross-role and cross-organisation scenarios.
-- [ ] Complete accessibility, responsive-device, performance and security testing.
-- [ ] Configure production secrets, TLS, logging, alerting, backups and recovery.
-- [ ] Complete stakeholder acceptance and formal deployment approval.
+- Microsoft Entra ID SSO is not integrated; demo JWT authentication is used.
+- SharePoint, Exchange, Power BI and Power Platform are not connected.
+- No Energy Balance builder, national indicator engine, Excel/PDF ETL migration, or production document repository is delivered.
+- No persisted Hangfire background processing or automated fail-over is delivered.
+- Administrator functionality is monitoring-only, not user/organisation provisioning.
+- SQLite is the only configured persistence provider.
+- Browser token lifecycle is in-memory / circuit-scoped; refresh or a new circuit requires sign-in again. Production requires an approved secure session strategy.
+- Demo users share a password; production requires individual identities and approved identity management.
+- Production TLS, secrets, monitoring, backups, disaster recovery, load/performance tests, penetration testing, accessibility assessment, data protection review, UAT and formal acceptance remain outstanding.
+- The API exception response must remain generic in every environment, including automated testing; detailed diagnostics belong only in protected server-side logs.
+
+## 13. Production-readiness checklist
+
+- [ ] Confirm requirements, business rules, commodity taxonomy, workflow states and reporting periods with DEE.
+- [ ] Approve conversion-factor sources, methodology, units, effective dates, versioning and governance.
+- [ ] Complete the Application/use-case layer and remaining functional scope.
+- [ ] Implement and test SQL Server operational persistence and Azure SQL analytical architecture where approved.
+- [ ] Integrate Entra ID and replace demo credentials with individual identities.
+- [ ] Implement secure browser session/token lifecycle and CSRF protections for the selected hosting model.
+- [ ] Complete administration, document management, ETL, Energy Balance, indicators and reporting modules.
+- [ ] Implement and verify approved Microsoft 365, Power Platform, Power BI and background-job integrations.
+- [ ] Complete cross-organisation and role authorization tests, migration tests and browser E2E regression.
+- [ ] Complete accessibility, responsive-device, performance, penetration and vulnerability testing.
+- [ ] Configure production secrets, TLS, monitoring, alerting, backups, restore tests and disaster recovery.
+- [ ] Complete DEV / TEST / PROD environment validation, UAT, training, handover and formal DEE go-live approval.
 
 ---
 

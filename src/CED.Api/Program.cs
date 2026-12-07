@@ -108,7 +108,10 @@ app.UseExceptionHandler(errorApp =>
     });
 });
 
-if (app.Environment.IsDevelopment())
+var enableDemoSeeding = app.Environment.IsDevelopment() ||
+    (app.Environment.IsStaging() && builder.Configuration.GetValue<bool>("CED_ENABLE_DEMO_SEEDING"));
+
+if (enableDemoSeeding)
 {
     var demoPassword = builder.Configuration["CED_DEMO_PASSWORD"];
 
@@ -141,10 +144,25 @@ app.UseAuthorization();
 app.MapGet("/health", () => Results.Ok(new
 {
     status = "ok",
-    service = "CED.API",
-    database = "SQLite"
+    service = "CED.API"
 }))
 .WithName("HealthCheck");
+
+app.MapGet("/health/ready", async (DbContext db, CancellationToken cancellationToken) =>
+{
+    try
+    {
+        var canConnect = await db.Database.CanConnectAsync(cancellationToken);
+        return canConnect
+            ? Results.Ok(new { status = "ready", database = "connected" })
+            : Results.Problem("The database is not available.", statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+    catch
+    {
+        return Results.Problem("The database is not available.", statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+})
+.WithName("ReadinessCheck");
 
 app.MapAuthEndpoints();
 app.MapSubmissionEndpoints();

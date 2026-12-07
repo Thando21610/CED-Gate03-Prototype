@@ -66,6 +66,7 @@ public static class SubmissionEndpoints
             .OrderByDescending(x => x.CreatedAtUtc)
             .Select(x => new SubmissionListItem(
                 x.Id,
+                x.ReportingPeriodId,
                 x.SubmissionReference,
                 x.Status.ToString(),
                 db.Set<ReportingPeriod>().Where(period => period.Id == x.ReportingPeriodId).Select(period => period.Year).FirstOrDefault(),
@@ -255,6 +256,7 @@ public static class SubmissionEndpoints
             .OrderBy(x => x.SubmittedAtUtc)
             .Select(x => new SubmissionListItem(
                 x.Id,
+                x.ReportingPeriodId,
                 x.SubmissionReference,
                 x.Status.ToString(),
                 db.Set<ReportingPeriod>().Where(period => period.Id == x.ReportingPeriodId).Select(period => period.Year).FirstOrDefault(),
@@ -559,6 +561,7 @@ public static class SubmissionEndpoints
             .OrderBy(x => x.SubmittedAtUtc)
             .Select(x => new SubmissionListItem(
                 x.Id,
+                x.ReportingPeriodId,
                 x.SubmissionReference,
                 x.Status.ToString(),
                 db.Set<ReportingPeriod>().Where(period => period.Id == x.ReportingPeriodId).Select(period => period.Year).FirstOrDefault(),
@@ -712,6 +715,7 @@ public sealed record ApprovalRequest(string Decision);
 
 public sealed record EnergyRecordDetails(\n    string Commodity,\n    string FlowType,\n    decimal Quantity,\n    string Unit,\n    decimal EnergyTerajoules,\n    bool UsedIllustrativeFactor);\n\npublic sealed record SubmissionListItem(
     Guid Id,
+    Guid ReportingPeriodId,
     string Reference,
     string Status,
     int ReportingYear,

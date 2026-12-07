@@ -63,7 +63,9 @@ else
             </div>
 
             <div class="panel-heading" style="margin-top:14px">
-                <div><h2>Energy records</h2><p>Quantities are converted to terajoules using the configured factor.</p></div>
+                <div><h2>Energy records</h2><p>Quantities are converted to terajoules using the configured factor.</p>
+                    @if (attemptedSave && records.Count == 0) { <span class="validation-message">Add at least one energy record.</span> }
+                </div>
                 <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(records.Count >= 100)" @onclick="AddRecord">
                     <span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle">add</span> Add record
                 </button>

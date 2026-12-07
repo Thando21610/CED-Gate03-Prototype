@@ -18,6 +18,10 @@ public sealed class CedApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        builder.UseSetting("Jwt:Issuer", "CED-Gate03");
+        builder.UseSetting("Jwt:Audience", "CED-Gate03.Client");
+        builder.UseSetting("Jwt:SigningKey", new string('k', 64));
+        builder.UseSetting("ConnectionStrings:DefaultConnection", "Data Source=ced-integration-tests.db");
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
             configuration.AddInMemoryCollection(new Dictionary<string, string?>

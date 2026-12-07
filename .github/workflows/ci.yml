@@ -79,7 +79,7 @@ jobs:
           done
 
           echo "Starting CED Web host"
-          (cd src/CED.Web && exec env ASPNETCORE_URLS=http://127.0.0.1:5080 dotnet bin/Release/net10.0/CED.Web.dll) > /tmp/ced-web.log 2>&1 &
+          (cd src/CED.Web && exec env ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5080 dotnet bin/Release/net10.0/CED.Web.dll) > /tmp/ced-web.log 2>&1 &
           WEB_PID=$!
 
           for attempt in $(seq 1 60); do

@@ -29,7 +29,7 @@ We are using Gate 03 to prove a focused, end-to-end reporting and maker-checker 
 | Power BI dashboards | Not integrated |
 | Power Platform forms / automation | Not integrated |
 | Hangfire persisted background processing and fail-over | Not implemented |
-| Full administrator user/organisation management | Not implemented; current administrator view is monitoring only |
+| Organisation user administration | POC implementation now supports organisation-scoped user creation, role changes and access activation/deactivation with audit events; no cross-organisation directory or external identity integration |
 | SQL Server operational store / Azure SQL analytical store | Not implemented; current persistence is SQLite |
 | IIS / Windows Server production hosting | Not deployed or verified |
 | Production security, performance, DR and UAT | Outstanding |
@@ -43,7 +43,7 @@ We will use this capability table as our boundary for demonstrations, tender evi
 | **Provider** | Creates a reporting draft, selects an open reporting period, captures commodity/flow/quantity/unit records, saves, submits and responds to correction requests. | Overview and My submissions |
 | **Reviewer** | Opens the review queue, inspects submitted records, starts a review, records comments, then requests corrections or recommends approval. | Overview and Review queue |
 | **Approver** | Independently inspects a reviewer-recommended submission and records the final approval or rejection. | Overview and Approval queue |
-| **Administrator** | Monitors organisation-level submission totals, status counts and active user assignments. This POC does not provide full user provisioning or configuration management. | Overview and Administration |
+| **Administrator** | Monitors organisation-level submission totals, creates user accounts and role assignments, and activates/deactivates access within the current organisation. | Overview and Administration |
 
 ### Maker-checker rules
 
@@ -171,7 +171,7 @@ sequenceDiagram
 
 ## 5. UI, home dashboard and session standards
 
-We will use the shared navy / teal / neutral visual theme, Material Symbols iconography, responsive navigation, clear dashboard cards, status chips, tables, loading/empty states, field feedback and dismissible success/warning/error notifications. Our home route is the signed-in user's role dashboard: Providers see their submission summary and action; Reviewers see their review queue; Approvers see their approval queue; Administrators see organisation monitoring. Each dashboard action links to its matching role workspace. The navigation shows only the signed-in role's permitted workspace and provides a visible Sign out action.
+We will use the shared navy / teal / neutral visual theme, Material Symbols iconography, responsive navigation, clear dashboard cards, status chips, tables, loading/empty states, field feedback and dismissible success/warning/error notifications. Our home route provides a public CED introduction before sign-in and a role-aware dashboard after sign-in. The public page explains the POC purpose, capabilities, workflow and role hand-offs. Signed-in Providers see their submission summary; Reviewers see their review queue; Approvers see their approval queue; Administrators see organisation metrics and administration actions. The navigation shows only the signed-in role's permitted workspace and provides a visible Sign out action.
 
 UI acceptance expectations for future changes:
 

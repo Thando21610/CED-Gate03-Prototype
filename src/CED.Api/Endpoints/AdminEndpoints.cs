@@ -30,21 +30,31 @@ public static class AdminEndpoints
         if (!TryGetScope(context.User, out _, out var organisationId))
             return Results.Unauthorized();
 
-        var users = await db.Set<OrganisationUserAssignment>()
+        var assignments = await db.Set<OrganisationUserAssignment>()
             .Where(x => x.OrganisationId == organisationId)
-            .Join(db.Set<UserAccount>(),
-                assignment => assignment.UserAccountId,
-                user => user.Id,
-                (assignment, user) => new AdminUserItem(
+            .ToListAsync(cancellationToken);
+
+        var userIds = assignments.Select(x => x.UserAccountId).Distinct().ToArray();
+        var accounts = await db.Set<UserAccount>()
+            .Where(x => userIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+
+        var users = assignments
+            .Where(x => accounts.ContainsKey(x.UserAccountId))
+            .Select(assignment =>
+            {
+                var user = accounts[assignment.UserAccountId];
+                return new AdminUserItem(
                     user.Id,
                     user.Email,
                     user.DisplayName,
                     assignment.Role.ToString(),
                     assignment.IsActive,
                     user.CreatedAtUtc,
-                    assignment.UpdatedAtUtc))
+                    assignment.UpdatedAtUtc);
+            })
             .OrderBy(x => x.DisplayName)
-            .ToListAsync(cancellationToken);
+            .ToList();
 
         return Results.Ok(users);
     }

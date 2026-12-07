@@ -182,7 +182,7 @@ Sign in separately as `provider@ced.demo`, `reviewer@ced.demo`, `approver@ced.de
 
 - SQL Server provider and migrations.
 - Entra ID SSO and individual identities; remove shared demo password.
-- Secure server-side session/token lifecycle and CSRF strategy.
+- Production session/token lifecycle, persistent and rotated Data Protection keys, multi-instance circuit strategy and formal CSRF/XSS security review.
 - Real database readiness/health checks.
 - Secure document storage, scanning, retention and access controls.
 - Approved Microsoft 365, Power Platform, Power BI and background job integrations.

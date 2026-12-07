@@ -71,6 +71,8 @@ async function assertNoHorizontalOverflow(page, label) {
 
         if (account.role === "Provider") {
           await page.locator("#period").waitFor();
+          await page.getByRole("button", { name: /Save draft/ }).click();
+          await page.getByText("Enter a quantity greater than zero.").waitFor({ timeout: 5000 });
           await page.locator(".record-row input[type='number']").first().fill("12.5");
           await page.getByRole("button", { name: /Save draft/ }).click();
           const row = page.locator(".data-table tbody tr").filter({ hasText: "Draft" }).first();

@@ -16,6 +16,7 @@ builder.Services.AddHttpClient("CED.Api", client =>
     client.BaseAddress = apiBaseUri);
 builder.Services.AddScoped<ProtectedSessionStorage>();
 builder.Services.AddScoped<CedSessionStore>();
+builder.Services.AddScoped<ICedSessionStore>(sp => sp.GetRequiredService<CedSessionStore>());
 builder.Services.AddScoped(sp => new CedApiClient(
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("CED.Api")));
 

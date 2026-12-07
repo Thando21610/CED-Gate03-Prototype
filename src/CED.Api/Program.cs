@@ -121,5 +121,6 @@ app.MapGet("/health", () => Results.Ok(new
 .WithName("HealthCheck");
 
 app.MapAuthEndpoints();
+app.MapSubmissionEndpoints();
 
 app.Run();

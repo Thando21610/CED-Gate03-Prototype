@@ -1,0 +1,115 @@
+@page "/login"
+@using System.ComponentModel.DataAnnotations
+@using CED.Web.Client.Services
+@inject CedApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Sign in | CED Central Energy Database</PageTitle>
+
+<div class="login-shell">
+    <section class="login-brand">
+        <div class="brand-mark"><span class="material-symbols-outlined">energy_savings_leaf</span></div>
+        <p class="eyebrow">GREENBDG AFRICA · GATE 03 POC</p>
+        <h1>Central Energy Database</h1>
+        <p>One trusted workspace for energy data submission, review and approval.</p>
+        <div class="login-feature"><span class="material-symbols-outlined">shield_lock</span><span>Role-based access and maker-checker controls</span></div>
+        <div class="login-feature"><span class="material-symbols-outlined">fact_check</span><span>Traceable reporting and review decisions</span></div>
+        <div class="login-feature"><span class="material-symbols-outlined">insights</span><span>Clear progress across the reporting cycle</span></div>
+    </section>
+
+    <section class="login-card">
+        <div class="login-card-heading">
+            <span class="material-symbols-outlined">account_circle</span>
+            <h2>Sign in to your workspace</h2>
+            <p>Use the account assigned to your role.</p>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(errorMessage))
+        {
+            <div class="alert alert-danger" role="alert">@errorMessage</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(successMessage))
+        {
+            <div class="alert alert-success" role="status">@successMessage</div>
+        }
+
+        <EditForm Model="form" OnValidSubmit="SignInAsync">
+            <DataAnnotationsValidator />
+            <div class="field-group">
+                <label for="email">Email address</label>
+                <InputText id="email" class="form-control" @bind-Value="form.Email" autocomplete="username" placeholder="name@organisation.com" />
+                <ValidationMessage For="@(() => form.Email)" />
+            </div>
+            <div class="field-group">
+                <label for="password">Password</label>
+                <InputText id="password" type="password" class="form-control" @bind-Value="form.Password" autocomplete="current-password" placeholder="Enter your password" />
+                <ValidationMessage For="@(() => form.Password)" />
+            </div>
+            <button class="btn btn-primary login-button" type="submit" disabled="@busy">
+                @if (busy)
+                {
+                    <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                    <span>Signing in…</span>
+                }
+                else
+                {
+                    <span>Sign in securely</span>
+                    <span class="material-symbols-outlined">arrow_forward</span>
+                }
+            </button>
+        </EditForm>
+
+        <div class="demo-accounts">
+            <strong>POC demonstration accounts</strong>
+            <span>provider@ced.demo</span>
+            <span>reviewer@ced.demo</span>
+            <span>approver@ced.demo</span>
+            <span>admin@ced.demo</span>
+            <small>All demo accounts use the password configured for the local POC environment.</small>
+        </div>
+        <p class="login-footnote">Demonstration environment · External integrations are simulated.</p>
+    </section>
+</div>
+
+@code {
+    private readonly LoginForm form = new();
+    private bool busy;
+    private string? errorMessage;
+    private string? successMessage;
+
+    protected override void OnInitialized()
+    {
+        if (Api.IsAuthenticated)
+            Navigation.NavigateTo("/");
+    }
+
+    private async Task SignInAsync()
+    {
+        busy = true;
+        errorMessage = null;
+        successMessage = null;
+
+        var result = await Api.LoginAsync(form.Email, form.Password);
+        if (result.Success)
+        {
+            successMessage = result.Message;
+            Navigation.NavigateTo("/");
+        }
+        else
+        {
+            errorMessage = result.Message;
+        }
+
+        busy = false;
+    }
+
+    private sealed class LoginForm
+    {
+        [Required(ErrorMessage = "Enter your email address.")]
+        [EmailAddress(ErrorMessage = "Enter a valid email address.")]
+        public string Email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Enter your password.")]
+        public string Password { get; set; } = string.Empty;
+    }
+}

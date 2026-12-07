@@ -1,0 +1,141 @@
+@page "/approvals"
+@inject CedApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Approval queue | CED Central Energy Database</PageTitle>
+
+@if (!Api.IsAuthenticated)
+{
+    <div class="loading-state"><span class="material-symbols-outlined">lock</span><p>Sign in to continue.</p></div>
+}
+else
+{
+    <section class="page-heading">
+        <div><p class="eyebrow">APPROVER WORKSPACE</p><h1>Approval queue</h1><p class="muted">Make the final decision on reports recommended by an independent reviewer.</p></div>
+        <span class="role-pill">Approver</span>
+    </section>
+
+    @if (!string.IsNullOrWhiteSpace(message))
+    {
+        <div class="alert @(isError ? "alert-danger" : "alert-success")" role="status">@message</div>
+    }
+
+    @if (loading)
+    {
+        <div class="loading-state"><span class="material-symbols-outlined">sync</span><p>Loading approval queue…</p></div>
+    }
+    else if (items.Count == 0)
+    {
+        <div class="content-panel empty-state"><span class="material-symbols-outlined">verified</span><strong>No approvals waiting</strong><p>Reports recommended by reviewers will appear here for your decision.</p></div>
+    }
+    else
+    {
+        @foreach (var item in items)
+        {
+            <article class="workflow-card">
+                <div class="workflow-card-header">
+                    <div><h3>@item.Reference</h3><div class="workflow-meta">Reporting year @item.ReportingYear · @item.RecordCount energy record(s)</div></div>
+                    <span class="status-chip status-recommendedforapproval">Recommended for approval</span>
+                </div>
+
+                @if (recordDetails.TryGetValue(item.Id, out var details))
+                {
+                    <div class="table-scroll mt-3">
+                        <table class="data-table">
+                            <thead><tr><th>Commodity</th><th>Flow</th><th>Quantity</th><th>Energy (TJ)</th><th>Factor</th></tr></thead>
+                            <tbody>
+                                @foreach (var record in details)
+                                {
+                                    <tr>
+                                        <td>@record.Commodity</td><td>@record.FlowType</td>
+                                        <td>@record.Quantity.ToString("N3") @record.Unit</td>
+                                        <td>@record.EnergyTerajoules.ToString("N3")</td>
+                                        <td>@(record.UsedIllustrativeFactor ? "Illustrative" : "Configured")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                <div class="workflow-actions">
+                    <button class="btn btn-outline-secondary btn-sm" @onclick="() => ToggleRecordsAsync(item.Id)">
+                        <span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle">@(recordDetails.ContainsKey(item.Id) ? "visibility_off" : "visibility")</span>
+                        @(recordDetails.ContainsKey(item.Id) ? "Hide records" : "View records")
+                    </button>
+                    <button class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick='() => DecideAsync(item.Id, "Reject")'>
+                        <span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle">cancel</span> Reject
+                    </button>
+                    <button class="btn btn-primary btn-sm" disabled="@busy" @onclick='() => DecideAsync(item.Id, "Approve")'>
+                        <span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle">verified</span> Approve
+                    </button>
+                </div>
+            </article>
+        }
+    }
+}
+
+@code {
+    private List<SubmissionListItemDto> items = [];
+    private readonly Dictionary<Guid, List<EnergyRecordDetailsDto>> recordDetails = [];
+    private bool loading = true;
+    private bool busy;
+    private bool isError;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Api.IsAuthenticated || Api.Role != "Approver")
+        {
+            Navigation.NavigateTo(Api.IsAuthenticated ? "/" : "/login");
+            return;
+        }
+
+        await LoadQueueAsync();
+    }
+
+    private async Task LoadQueueAsync()
+    {
+        loading = true;
+        var result = await Api.GetAsync<List<SubmissionListItemDto>>("/api/approvals/queue");
+        if (result.Success && result.Data is not null)
+            items = result.Data;
+        else
+            SetMessage(result.Message, true);
+        loading = false;
+    }
+
+    private async Task ToggleRecordsAsync(Guid id)
+    {
+        if (recordDetails.ContainsKey(id))
+        {
+            recordDetails.Remove(id);
+            return;
+        }
+
+        var result = await Api.GetAsync<List<EnergyRecordDetailsDto>>($"/api/approvals/{id}/records");
+        if (result.Success && result.Data is not null)
+            recordDetails[id] = result.Data;
+        else
+            SetMessage(result.Message, true);
+    }
+
+    private async Task DecideAsync(Guid id, string decision)
+    {
+        busy = true;
+        var result = await Api.PostAsync($"/api/approvals/{id}/decision", new ApprovalRequestDto(decision));
+        busy = false;
+        SetMessage(result.Message, !result.Success);
+        if (result.Success)
+        {
+            recordDetails.Remove(id);
+            await LoadQueueAsync();
+        }
+    }
+
+    private void SetMessage(string text, bool error)
+    {
+        message = text;
+        isError = error;
+    }
+}

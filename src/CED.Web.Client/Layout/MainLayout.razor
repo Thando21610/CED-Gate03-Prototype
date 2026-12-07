@@ -1,16 +1,36 @@
-﻿@inherits LayoutComponentBase
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+@inherits LayoutComponentBase
 
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+<div class="ced-app-shell">
+    <NavMenu />
+    <main class="ced-main">
+        <header class="ced-topbar">
+            <div class="topbar-context">
+                <span class="material-symbols-outlined">database</span>
+                <span>Energy data management</span>
+                <span class="environment-tag">POC ENVIRONMENT</span>
+            </div>
+            @if (Api.IsAuthenticated)
+            {
+                <div class="topbar-account">
+                    <span class="material-symbols-outlined">business</span>
+                    <span>@Api.OrganisationCode</span>
+                    <span class="topbar-divider"></span>
+                    <span>@Api.Role workspace</span>
+                </div>
+            }
+        </header>
+
+        <div class="ced-content">
+            @Body
         </div>
 
-        <article class="content px-4">
-            @Body
-        </article>
+        <footer class="ced-footer">
+            <span>GreenBDG Africa · Central Energy Database</span>
+            <span>Gate 03 proof of concept · External integrations simulated</span>
+        </footer>
     </main>
 </div>
+
+@code {
+    [Inject] private CedApiClient Api { get; set; } = default!;
+}

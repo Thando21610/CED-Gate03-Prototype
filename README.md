@@ -182,6 +182,9 @@ UI acceptance expectations for future changes:
 - Use plain-language feedback; do not expose exception messages, stack traces, SQL or internal identifiers to end users.
 - Ensure keyboard access, visible focus, semantic labels, responsive small-screen layouts and horizontally scrollable data tables where needed.
 - Keep success, warning and error feedback dismissible and associated with the action that caused it.
+- Keep notifications out of the way of buttons, form fields and table actions; users must be able to continue working while feedback is visible.
+- Restore a valid session after browser refresh, attach the bearer token to authenticated API requests, and clear the session and API authorization header on sign-out.
+- Route each signed-in user to the correct role dashboard. Navigation visibility is a usability aid, never the authorization boundary; the API must enforce role and organisation scope on every protected operation.
 
 We will use automated browser checks at phone (390px), tablet (768px) and desktop (1440px) widths to exercise sign-in, session restoration, role dashboards, navigation, workflow actions and sign-out. These checks are regression coverage, not a substitute for manual keyboard, screen-reader, contrast and formal DEE accessibility/UAT assessment.
 

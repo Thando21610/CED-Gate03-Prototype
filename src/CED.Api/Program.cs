@@ -3,6 +3,7 @@ using System.Text;
 using System.Threading.RateLimiting;
 using CED.Api.Endpoints;
 using CED.Api.Security;
+using CED.Domain.Entities;
 using CED.Domain.Enums;
 using CED.Infrastructure;
 using CED.Infrastructure.Persistence;
@@ -48,6 +49,43 @@ builder.Services
             ClockSkew = TimeSpan.FromSeconds(30),
             NameClaimType = ClaimTypes.Name,
             RoleClaimType = ClaimTypes.Role
+        };
+
+        // Re-check account and organisation membership on every authenticated request.
+        // This makes administrator deactivation effective immediately instead of waiting
+        // for an already-issued JWT to expire.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async validationContext =>
+            {
+                var principal = validationContext.Principal;
+                var userIdText = principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var organisationIdText = principal?.FindFirstValue("organisation_id");
+                var roleText = principal?.FindFirstValue(ClaimTypes.Role);
+
+                if (!Guid.TryParse(userIdText, out var userId) ||
+                    !Guid.TryParse(organisationIdText, out var organisationId) ||
+                    !Enum.TryParse<UserRole>(roleText, true, out var role))
+                {
+                    validationContext.Fail("The access token does not contain a valid CED assignment.");
+                    return;
+                }
+
+                var db = validationContext.HttpContext.RequestServices.GetRequiredService<DbContext>();
+                var accountActive = await db.Set<UserAccount>()
+                    .AnyAsync(x => x.Id == userId && x.IsActive, validationContext.HttpContext.RequestAborted);
+                var assignmentActive = await db.Set<OrganisationUserAssignment>()
+                    .AnyAsync(x => x.UserAccountId == userId &&
+                                   x.OrganisationId == organisationId &&
+                                   x.Role == role &&
+                                   x.IsActive,
+                        validationContext.HttpContext.RequestAborted);
+                var organisationActive = await db.Set<Organisation>()
+                    .AnyAsync(x => x.Id == organisationId && x.IsActive, validationContext.HttpContext.RequestAborted);
+
+                if (!accountActive || !assignmentActive || !organisationActive)
+                    validationContext.Fail("The CED account or organisation assignment is no longer active.");
+            }
         };
     });
 

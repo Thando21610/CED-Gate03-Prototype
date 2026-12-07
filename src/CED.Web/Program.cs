@@ -1,3 +1,7 @@
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
+using CED.Web.Services;
+using Microsoft.AspNetCore.HttpOverrides;
 using CED.Web.Components;
 using CED.Web.Client.Services;
 
@@ -11,14 +15,28 @@ if (!Uri.TryCreate(apiBaseUrl, UriKind.Absolute, out var apiBaseUri))
 
 builder.Services.AddHttpClient("CED.Api", client =>
     client.BaseAddress = apiBaseUri);
+builder.Services.AddScoped<ProtectedSessionStorage>();
+builder.Services.AddScoped<CedSessionStore>();
+builder.Services.AddScoped<ICedSessionStore>(sp => sp.GetRequiredService<CedSessionStore>());
 builder.Services.AddScoped(sp => new CedApiClient(
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("CED.Api")));
 
 // Add services to the container.
+var dataProtectionKeysPath = builder.Configuration["DataProtection:KeysPath"];
+if (!string.IsNullOrWhiteSpace(dataProtectionKeysPath))
+{
+    Directory.CreateDirectory(dataProtectionKeysPath);
+    builder.Services.AddDataProtection()
+        .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath));
+}
+
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 var app = builder.Build();
+
+// Respect the HTTPS scheme forwarded by the managed Railway/IIS reverse proxy.
+app.UseForwardedHeaders();
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
@@ -34,6 +52,7 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode();
+    .AddInteractiveServerRenderMode()
+    .AddAdditionalAssemblies(typeof(CED.Web.Client.Pages.Home).Assembly);
 
 app.Run();

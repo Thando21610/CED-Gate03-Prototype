@@ -8,7 +8,7 @@
 
 The Central Energy Database (CED) is intended to become an authoritative, governed repository for energy information supporting national energy planning, the Integrated Energy Plan, energy balances, indicators and reporting obligations.
 
-This Gate 03 prototype demonstrates a focused, end-to-end reporting and maker-checker workflow using sample data. It is a technical proof of concept, not evidence that the full tender scope has been delivered or accepted.
+We are using Gate 03 to prove a focused, end-to-end reporting and maker-checker workflow with controlled sample data. We will use this repository to validate user journeys, role boundaries, API integration, responsive experience and deployment approach before expanding the solution. This remains a technical proof of concept; it is not evidence that the full tender scope has been delivered or accepted.
 
 ### Prototype capability boundary
 
@@ -34,7 +34,7 @@ This Gate 03 prototype demonstrates a focused, end-to-end reporting and maker-ch
 | IIS / Windows Server production hosting | Not deployed or verified |
 | Production security, performance, DR and UAT | Outstanding |
 
-Use this table as the honest boundary for demonstrations, tender evidence and release planning. All demo energy values and conversion factors are illustrative and must never be presented as official DEE statistics.
+We will use this capability table as our boundary for demonstrations, tender evidence and release planning. We need to close the outstanding gaps before claiming proposal-wide delivery. All demo energy values and conversion factors are illustrative and must never be presented as official DEE statistics.
 
 ## 2. User roles and responsibilities
 
@@ -53,7 +53,22 @@ Use this table as the honest boundary for demonstrations, tender evidence and re
 - Workflow records are filtered using the organisation scope in the signed identity token.
 - UI visibility is not a security boundary: API authorization and domain checks must enforce the rules.
 
+## 2.1 POC demo accounts
+
+We will use these four seeded role accounts in the isolated `DEMO-UTILITY` organisation to test each workspace and the complete hand-off between roles:
+
+| Role | Demo sign-in |
+| --- | --- |
+| Provider | `provider@ced.demo` |
+| Reviewer | `reviewer@ced.demo` |
+| Approver | `approver@ced.demo` |
+| Administrator | `admin@ced.demo` |
+
+**Shared POC-only password:** `Demo@2026`. We will configure the API's `CED_DEMO_PASSWORD` to this exact value when seeding a fresh isolated demo database. The seeder aligns all four demo account password hashes to that configured value. Never reuse these accounts or this password for real DEE users or production data.
+
 ## 3. End-to-end user journey
+
+We will test this as one connected process, signing out and signing in as the next role at each hand-off. Each user must land on the dashboard for their own role, and the API—not just the navigation—must enforce the role and organisation scope.
 
 1. **Sign in:** each user signs in with their role-specific demo email and the shared development password configured locally.
 2. **Provider prepares a report:** select an open reporting period; add at least one energy record; choose commodity and flow; enter a positive quantity and unit; save the draft.
@@ -85,40 +100,29 @@ stateDiagram-v2
 
 ## 4. Architecture
 
-The codebase is a .NET 10 modular monolith split into a Blazor Web host, a REST API and Clean Architecture-oriented projects. The Application project is currently a boundary/project shell; do not infer that all use cases have already been moved into it.
+We are building the POC as a .NET 10 modular monolith split into a Blazor Web host, a REST API and Clean Architecture-oriented projects. We will continue moving use cases into `CED.Application`; today it is a boundary/project shell, so we do not claim that all application orchestration is already implemented there.
 
 ### Clean Architecture diagram
 
 ```mermaid
 flowchart TB
-    subgraph Presentation["Presentation"]
-        WEB["Blazor Web App\nInteractive Server"]
-        API["ASP.NET Core Minimal API\nJWT · Policies · Rate limiting"]
-    end
+    USER["Provider, Reviewer, Approver, Administrator"]
+    WEB["CED.Web - Blazor Interactive Server"]
+    CLIENT["CED.Web.Client - role-aware pages and API client"]
+    API["CED.Api - REST endpoints, JWT and authorization policies"]
+    APP["CED.Application - use-case boundary (partial)"]
+    DOMAIN["CED.Domain - entities and business rules"]
+    INFRA["CED.Infrastructure - EF Core, migrations and seeding"]
+    DB[("SQLite POC database")]
 
-    subgraph ApplicationBoundary["Application boundary"]
-        APP["CED.Application\nUse cases / orchestration\n(partial POC foundation)"]
-    end
-
-    subgraph Core["Domain core"]
-        DOMAIN["CED.Domain\nEntities · Enums · Business rules"]
-    end
-
-    subgraph Infrastructure["Infrastructure"]
-        EF["EF Core 10\nEntity configurations"]
-        MIG["EF Core migrations"]
-        SEED["Development demo seeder"]
-        DB[("SQLite POC database")]
-    end
-
-    WEB -->|"HTTP / JSON + bearer token"| API
+    USER --> WEB
+    WEB --> CLIENT
+    CLIENT -->|"HTTPS / JSON / bearer token"| API
     API --> APP
     APP --> DOMAIN
-    API --> EF
-    EF --> DOMAIN
-    EF --> DB
-    MIG --> DB
-    SEED --> DB
+    API --> INFRA
+    INFRA --> DOMAIN
+    INFRA --> DB
 ```
 
 ### Runtime request flow
@@ -126,27 +130,27 @@ flowchart TB
 ```mermaid
 sequenceDiagram
     actor User
-    participant Browser as Blazor UI
-    participant Client as CedApiClient
-    participant API as CED API
-    participant Auth as JWT / Role policy
-    participant DB as EF Core / SQLite
+    participant UI as Blazor workspace
+    participant Client as CED API client
+    participant API as CED REST API
+    participant Auth as JWT and role policies
+    participant DB as EF Core and SQLite
 
-    User->>Browser: Sign in
-    Browser->>Client: POST /api/auth/login
-    Client->>API: Credentials
-    API->>DB: Verify account and active organisation assignment
-    API-->>Client: JWT + role + organisation scope
-    Client-->>Browser: Authenticated workspace
-    User->>Browser: Perform role action
-    Browser->>Client: API request
-    Client->>API: Bearer token + request
-    API->>Auth: Validate token and role
-    Auth-->>API: Principal and organisation scope
-    API->>DB: Apply workflow and persistence rules
-    DB-->>API: Result
-    API-->>Client: Success / validation / problem response
-    Client-->>Browser: Friendly status message
+    User->>UI: Sign in with assigned demo account
+    UI->>Client: Submit credentials
+    Client->>API: POST /api/auth/login
+    API->>DB: Verify password and active organisation assignment
+    API-->>Client: Signed token, role and organisation scope
+    Client-->>UI: Restore the matching role dashboard
+    User->>UI: Perform an allowed role action
+    UI->>Client: Send API request
+    Client->>API: Bearer token and request
+    API->>Auth: Validate identity, role and scope
+    Auth-->>API: Authorized principal
+    API->>DB: Apply workflow rules and persist change
+    DB-->>API: Saved result
+    API-->>Client: Success or safe validation response
+    Client-->>UI: Show plain-language feedback
 ```
 
 ### Project structure
@@ -165,9 +169,9 @@ sequenceDiagram
 
 **Technology:** .NET 10, ASP.NET Core Minimal APIs, Blazor Interactive Server, EF Core 10, SQLite, JWT bearer authentication and xUnit.
 
-## 5. UI and interaction standards
+## 5. UI, home dashboard and session standards
 
-The POC uses a shared navy / teal / neutral visual theme, Material Symbols iconography, responsive navigation, cards, status chips, tables, loading/empty states, field feedback and dismissible success/warning/error notifications.
+We will use the shared navy / teal / neutral visual theme, Material Symbols iconography, responsive navigation, clear dashboard cards, status chips, tables, loading/empty states, field feedback and dismissible success/warning/error notifications. Our home route is the signed-in user's role dashboard: Providers see their submission summary and action; Reviewers see their review queue; Approvers see their approval queue; Administrators see organisation monitoring. Each dashboard action links to its matching role workspace. The navigation shows only the signed-in role's permitted workspace and provides a visible Sign out action.
 
 UI acceptance expectations for future changes:
 
@@ -178,23 +182,13 @@ UI acceptance expectations for future changes:
 - Use plain-language feedback; do not expose exception messages, stack traces, SQL or internal identifiers to end users.
 - Ensure keyboard access, visible focus, semantic labels, responsive small-screen layouts and horizontally scrollable data tables where needed.
 - Keep success, warning and error feedback dismissible and associated with the action that caused it.
+- Keep notifications out of the way of buttons, form fields and table actions; users must be able to continue working while feedback is visible.
+- Restore a valid session after browser refresh, attach the bearer token to authenticated API requests, and clear the session and API authorization header on sign-out.
+- Route each signed-in user to the correct role dashboard. Navigation visibility is a usability aid, never the authorization boundary; the API must enforce role and organisation scope on every protected operation.
 
-The visual theme is present in the POC; accessibility, browser/device coverage and formal UX acceptance still require dedicated testing.
+We will use automated browser checks at phone (390px), tablet (768px) and desktop (1440px) widths to exercise sign-in, session restoration, role dashboards, navigation, workflow actions and sign-out. These checks are regression coverage, not a substitute for manual keyboard, screen-reader, contrast and formal DEE accessibility/UAT assessment.
 
-## 6. Demo accounts
-
-The development seeder creates the following role-specific accounts and assigns them to the demo utility organisation:
-
-| Role | Email |
-| --- | --- |
-| Provider | `provider@ced.demo` |
-| Reviewer | `reviewer@ced.demo` |
-| Approver | `approver@ced.demo` |
-| Administrator | `admin@ced.demo` |
-
-All four use the same password supplied through the local `CED_DEMO_PASSWORD` setting. The password is intentionally not stored in source control or printed here. These shared accounts are for isolated demonstrations only; they are not acceptable production identities.
-
-## 7. Local development setup
+## 6. Local development setup
 
 ### Prerequisites
 
@@ -214,7 +208,7 @@ Configure local secrets (do not commit passwords or signing keys):
 
 ```bash
 dotnet user-secrets init --project src/CED.Api/CED.Api.csproj
-dotnet user-secrets set "CED_DEMO_PASSWORD" "<your-local-demo-password>" --project src/CED.Api/CED.Api.csproj
+dotnet user-secrets set "CED_DEMO_PASSWORD" "Demo@2026" --project src/CED.Api/CED.Api.csproj
 dotnet user-secrets set "Jwt:SigningKey" "<at-least-32-byte-random-secret>" --project src/CED.Api/CED.Api.csproj
 ```
 
@@ -224,7 +218,7 @@ Run the API in terminal 1:
 dotnet run --project src/CED.Api/CED.Api.csproj
 ```
 
-In Development, the API applies EF Core migrations and seeds demo data. The default health URL is `http://localhost:5291/health`. OpenAPI is exposed in Development at `/openapi/v1.json`.
+In Development, the API applies EF Core migrations and seeds demo data. Set `CED_DEMO_PASSWORD=Demo@2026` in local user-secrets for the shared POC accounts. Liveness: `http://localhost:5291/health`; database readiness: `http://localhost:5291/health/ready`. OpenAPI is exposed in Development at `/openapi/v1.json`.
 
 Run the web host in terminal 2:
 
@@ -234,11 +228,12 @@ dotnet run --project src/CED.Web/CED.Web.csproj
 
 The web host reads `ApiBaseUrl` from `src/CED.Web/appsettings.json` (default `http://localhost:5291/`). Override this configuration for a different API address.
 
-## 8. API route summary
+## 7. API route summary
 
 | Method | Route | Access |
 | --- | --- | --- |
-| GET | `/health` | Anonymous |
+| GET | `/health` | Anonymous liveness |
+| GET | `/health/ready` | Anonymous database connectivity readiness |
 | POST | `/api/auth/login` | Anonymous, rate limited |
 | GET | `/api/auth/me` | Authenticated |
 | GET | `/api/reference-data` | Authenticated |
@@ -258,14 +253,14 @@ The web host reads `ApiBaseUrl` from `src/CED.Web/appsettings.json` (default `ht
 
 All workflow endpoints must enforce the organisation scope from the signed JWT. Refer to endpoint code and tests for the exact authorization behaviour.
 
-## 9. Database and migrations
+## 8. Database and migrations
 
 - Current POC provider: SQLite via EF Core.
 - Default database file: `src/CED.Api/ced-gate03.db` (local runtime data; do not commit it).
 - Migrations: `src/CED.Infrastructure/Persistence/Migrations`.
 - Development startup applies migrations and seeds demo records.
 - The current infrastructure registration uses `UseSqlite`; SQL Server is **not** a configuration-only switch today.
-- The health route currently reports service metadata; it is not a database readiness probe and must not be used alone to prove database connectivity.
+- `/health` is a liveness endpoint. `/health/ready` attempts a database connection and returns HTTP 503 when the database cannot be reached.
 
 Apply migrations locally:
 
@@ -275,7 +270,7 @@ dotnet ef database update --project src/CED.Infrastructure/CED.Infrastructure.cs
 
 Before production, implement and test a SQL Server provider/configuration path, validate all provider-specific migrations and indexes, choose a controlled migration execution strategy, and add a health/readiness check that actually opens the database connection.
 
-## 10. Tests and CI
+## 9. Tests and CI
 
 Run locally:
 
@@ -286,15 +281,15 @@ dotnet test CED.slnx --configuration Release
 
 GitHub Actions workflow: `.github/workflows/ci.yml`. It restores, builds and tests the solution on pushes to `main` and `feature/**`, and on pull requests to `main`.
 
-The API integration suite includes a Provider → Reviewer → Approver success journey, invalid-credential coverage and a regression check that rejects zero-quantity energy records. This is useful regression coverage, but it is not a substitute for a complete browser-driven end-to-end suite, cross-organisation authorization matrix, migration upgrade/rollback tests, security testing or UAT.
+The API integration suite includes a Provider → Reviewer → Approver success journey, invalid-credential coverage and a regression check that rejects zero-quantity energy records. Our Playwright browser suite launches the API and Web host, signs in as all four seeded roles, verifies session restoration after refresh, checks role-specific navigation and dashboards, exercises provider field validation and submission, completes a connected Provider → Reviewer → Approver journey, and verifies sign-out at phone, tablet and desktop widths. This is browser smoke/regression coverage, not a substitute for a complete business E2E suite, cross-organisation authorization matrix, migration upgrade/rollback tests, manual accessibility assessment, security testing or UAT.
 
-## 11. Deployment guide
+## 10. Deployment guide
 
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for a step-by-step, environment-based deployment runbook, including the ShopPulse-style GitHub-to-host workflow and the important hosting differences for this Blazor Interactive Server + API application.
 
 **Do not deploy this POC to a public production environment yet.** The runbook distinguishes a controlled demonstration deployment from a DEE production deployment and lists the required gates.
 
-## 12. Known limitations and release blockers
+## 11. Known limitations and release blockers
 
 - Microsoft Entra ID SSO is not integrated; demo JWT authentication is used.
 - SharePoint, Exchange, Power BI and Power Platform are not connected.
@@ -302,12 +297,12 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for a step-by-step, environment-bas
 - No persisted Hangfire background processing or automated fail-over is delivered.
 - Administrator functionality is monitoring-only, not user/organisation provisioning.
 - SQLite is the only configured persistence provider.
-- Browser token lifecycle is in-memory / circuit-scoped; refresh or a new circuit requires sign-in again. Production requires an approved secure session strategy.
+- The POC restores the active JWT from ASP.NET Core ProtectedSessionStorage after a browser refresh and revalidates it through `/api/auth/me`. The server-side circuit remains in-memory; production still requires a managed Data Protection key ring, tested multi-instance session strategy and formal security review. Production requires an approved secure session strategy.
 - Demo users share a password; production requires individual identities and approved identity management.
 - Production TLS, secrets, monitoring, backups, disaster recovery, load/performance tests, penetration testing, accessibility assessment, data protection review, UAT and formal acceptance remain outstanding.
 - The API exception response must remain generic in every environment, including automated testing; detailed diagnostics belong only in protected server-side logs.
 
-## 13. Production-readiness checklist
+## 12. Production-readiness checklist
 
 - [ ] Confirm requirements, business rules, commodity taxonomy, workflow states and reporting periods with DEE.
 - [ ] Approve conversion-factor sources, methodology, units, effective dates, versioning and governance.

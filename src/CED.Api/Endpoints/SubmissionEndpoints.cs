@@ -76,7 +76,35 @@ public static class SubmissionEndpoints
                 db.Set<EnergyRecord>().Count(record => record.SubmissionId == submission.Id)))
             .ToListAsync(cancellationToken);
 
-        return Results.Ok(items.OrderByDescending(x => x.SubmittedAtUtc ?? DateTimeOffset.MinValue));
+        var rejectionReasons = new Dictionary<Guid, string?>();
+        if (items.Count > 0)
+        {
+            var submissionIds = items.Select(item => item.Id).ToArray();
+            var rejectionEvents = await db.Set<AuditEvent>()
+                .Where(audit => audit.EntityType == nameof(EnergySubmission) &&
+                                audit.EventType == "SubmissionRejected")
+                .ToListAsync(cancellationToken);
+
+            rejectionReasons = rejectionEvents
+                .Where(audit => submissionIds.Contains(audit.EntityId))
+                .GroupBy(audit => audit.EntityId)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.OrderByDescending(audit => audit.OccurredAtUtc).First().AfterState);
+
+        }
+
+        var providerItems = items.Select(item => new ProviderSubmissionListItem(
+            item.Id,
+            item.ReportingPeriodId,
+            item.Reference,
+            item.Status,
+            item.ReportingYear,
+            item.SubmittedAtUtc,
+            item.RecordCount,
+            rejectionReasons.GetValueOrDefault(item.Id))).ToList();
+
+        return Results.Ok(providerItems.OrderByDescending(x => x.SubmittedAtUtc ?? DateTimeOffset.MinValue));
     }
 
     private static async Task<IResult> CreateAsync(
@@ -597,6 +625,23 @@ public static class SubmissionEndpoints
             });
         }
 
+        var approved = string.Equals(request.Decision, "Approve", StringComparison.OrdinalIgnoreCase);
+        if (!approved && string.IsNullOrWhiteSpace(request.Comments))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["comments"] = ["Provide a reason when rejecting a submission."]
+            });
+        }
+
+        if (request.Comments?.Length > 4000)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["comments"] = ["The rejection reason must be 4,000 characters or fewer."]
+            });
+        }
+
         var submission = await db.Set<EnergySubmission>()
             .SingleOrDefaultAsync(
                 x => x.Id == submissionId && x.OrganisationId == organisationId,
@@ -613,8 +658,6 @@ public static class SubmissionEndpoints
         }
 
         var now = DateTimeOffset.UtcNow;
-        var approved = string.Equals(request.Decision, "Approve", StringComparison.OrdinalIgnoreCase);
-
         if (approved)
             submission.Approve(approverId, now);
         else
@@ -626,7 +669,8 @@ public static class SubmissionEndpoints
             nameof(EnergySubmission),
             submission.Id,
             now,
-            correlationId: context.TraceIdentifier));
+            correlationId: context.TraceIdentifier,
+            afterState: approved ? "Approved" : request.Comments!.Trim()));
 
         await db.SaveChangesAsync(cancellationToken);
 
@@ -717,7 +761,7 @@ public sealed record EnergyRecordInput(
 
 public sealed record ReviewRequest(string Decision, string Comments);
 
-public sealed record ApprovalRequest(string Decision);
+public sealed record ApprovalRequest(string Decision, string? Comments = null);
 
 public sealed record EnergyRecordDetails(
     Guid CommodityId,
@@ -736,3 +780,13 @@ public sealed record SubmissionListItem(
     int ReportingYear,
     DateTimeOffset? SubmittedAtUtc,
     int RecordCount);
+
+public sealed record ProviderSubmissionListItem(
+    Guid Id,
+    Guid ReportingPeriodId,
+    string Reference,
+    string Status,
+    int ReportingYear,
+    DateTimeOffset? SubmittedAtUtc,
+    int RecordCount,
+    string? DecisionReason);

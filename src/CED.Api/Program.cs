@@ -8,6 +8,7 @@ using CED.Infrastructure;
 using CED.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
@@ -74,7 +75,7 @@ builder.Services.AddRateLimiter(options =>
             httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 10,
+                PermitLimit = builder.Environment.IsEnvironment("Testing") ? 1000 : 10,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true
@@ -82,6 +83,9 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+
+// Respect the HTTPS scheme forwarded by the managed Railway/IIS reverse proxy.
+app.UseForwardedHeaders();
 
 app.UseExceptionHandler(errorApp =>
 {
@@ -108,9 +112,15 @@ app.UseExceptionHandler(errorApp =>
     });
 });
 
-if (app.Environment.IsDevelopment())
+var enableDemoSeeding = app.Environment.IsDevelopment() ||
+    app.Environment.IsEnvironment("Testing") ||
+    (app.Environment.IsStaging() && builder.Configuration.GetValue<bool>("CED_ENABLE_DEMO_SEEDING"));
+
+if (enableDemoSeeding)
 {
     var demoPassword = builder.Configuration["CED_DEMO_PASSWORD"];
+    if (string.IsNullOrWhiteSpace(demoPassword) && app.Environment.IsEnvironment("Testing"))
+        demoPassword = "Demo@2026";
 
     if (string.IsNullOrWhiteSpace(demoPassword))
     {
@@ -141,10 +151,25 @@ app.UseAuthorization();
 app.MapGet("/health", () => Results.Ok(new
 {
     status = "ok",
-    service = "CED.API",
-    database = "SQLite"
+    service = "CED.API"
 }))
 .WithName("HealthCheck");
+
+app.MapGet("/health/ready", async (DbContext db, CancellationToken cancellationToken) =>
+{
+    try
+    {
+        var canConnect = await db.Database.CanConnectAsync(cancellationToken);
+        return canConnect
+            ? Results.Ok(new { status = "ready", database = "connected" })
+            : Results.Problem("The database is not available.", statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+    catch
+    {
+        return Results.Problem("The database is not available.", statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+})
+.WithName("ReadinessCheck");
 
 app.MapAuthEndpoints();
 app.MapSubmissionEndpoints();

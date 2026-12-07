@@ -11,7 +11,11 @@ public sealed class CedApiClient(HttpClient httpClient)
     public string? Email { get; private set; }
     public string? Role { get; private set; }
     public string? OrganisationCode { get; private set; }
-    public bool IsAuthenticated => !string.IsNullOrWhiteSpace(_accessToken);
+    public string? OrganisationName { get; private set; }
+    public Guid UserId { get; private set; }
+    public Guid OrganisationId { get; private set; }
+    public DateTimeOffset ExpiresAtUtc { get; private set; }
+    public bool IsAuthenticated => !string.IsNullOrWhiteSpace(_accessToken) && ExpiresAtUtc > DateTimeOffset.UtcNow;
 
     public event Action? AuthenticationChanged;
 
@@ -47,6 +51,10 @@ public sealed class CedApiClient(HttpClient httpClient)
             Email = login.Email;
             Role = login.Role;
             OrganisationCode = login.OrganisationCode;
+            OrganisationName = login.OrganisationName;
+            UserId = login.UserId;
+            OrganisationId = login.OrganisationId;
+            ExpiresAtUtc = login.ExpiresAtUtc;
             httpClient.DefaultRequestHeaders.Authorization =
                 new AuthenticationHeaderValue("Bearer", _accessToken);
 
@@ -70,7 +78,40 @@ public sealed class CedApiClient(HttpClient httpClient)
         Email = null;
         Role = null;
         OrganisationCode = null;
+        OrganisationName = null;
+        UserId = Guid.Empty;
+        OrganisationId = Guid.Empty;
+        ExpiresAtUtc = default;
         httpClient.DefaultRequestHeaders.Authorization = null;
+        AuthenticationChanged?.Invoke();
+    }
+
+    public LoginResponseDto? GetSessionSnapshot() => IsAuthenticated
+        ? new LoginResponseDto(
+            _accessToken!, ExpiresAtUtc, UserId, Email!, DisplayName!, Role!,
+            OrganisationId, OrganisationCode!, OrganisationName!)
+        : null;
+
+    public void RestoreSession(LoginResponseDto session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        if (session.ExpiresAtUtc <= DateTimeOffset.UtcNow || string.IsNullOrWhiteSpace(session.AccessToken))
+        {
+            Logout();
+            return;
+        }
+
+        _accessToken = session.AccessToken;
+        ExpiresAtUtc = session.ExpiresAtUtc;
+        UserId = session.UserId;
+        Email = session.Email;
+        DisplayName = session.DisplayName;
+        Role = session.Role;
+        OrganisationId = session.OrganisationId;
+        OrganisationCode = session.OrganisationCode;
+        OrganisationName = session.OrganisationName;
+        httpClient.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", _accessToken);
         AuthenticationChanged?.Invoke();
     }
 
@@ -203,7 +244,8 @@ public sealed record SubmissionListItemDto(
     string Status,
     int ReportingYear,
     DateTimeOffset? SubmittedAtUtc,
-    int RecordCount);
+    int RecordCount,
+    string? DecisionReason = null);
 
 public sealed record CreateSubmissionRequestDto(
     Guid ReportingPeriodId,
@@ -217,7 +259,7 @@ public sealed record EnergyRecordInputDto(
 
 public sealed record ReviewRequestDto(string Decision, string Comments);
 
-public sealed record ApprovalRequestDto(string Decision);
+public sealed record ApprovalRequestDto(string Decision, string? Comments = null);
 
 public sealed record ReferenceDataDto(
     IReadOnlyList<ReportingPeriodOptionDto> ReportingPeriods,

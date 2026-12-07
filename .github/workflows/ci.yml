@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ced-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     name: Build and test (.NET 10)
@@ -33,3 +37,56 @@ jobs:
 
       - name: Test
         run: dotnet test CED.slnx --no-build --configuration Release
+      - name: Set up Node.js for browser checks
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright
+        run: npm install --prefix tests/browser --no-save playwright@1.65.2
+
+      - name: Install Chromium
+        run: npx --prefix tests/browser playwright install --with-deps chromium
+
+      - name: Run responsive role-based browser smoke tests
+        shell: bash
+        env:
+          ASPNETCORE_ENVIRONMENT: Testing
+          CED_DEMO_PASSWORD: Demo@2026
+          Jwt__Issuer: CED-Gate03
+          Jwt__Audience: CED-Gate03.Client
+          Jwt__SigningKey: ci-only-signing-key-with-more-than-32-bytes
+          ConnectionStrings__DefaultConnection: Data Source=/tmp/ced-browser-tests.db
+          ApiBaseUrl: http://127.0.0.1:5291/
+          CED_WEB_BASE_URL: http://127.0.0.1:5080
+        run: |
+          set -euo pipefail
+          rm -f /tmp/ced-browser-tests.db*
+          echo "Starting CED API"
+          (cd src/CED.Api && exec env ASPNETCORE_URLS=http://127.0.0.1:5291 dotnet bin/Release/net10.0/CED.Api.dll) > /tmp/ced-api.log 2>&1 &
+          API_PID=$!
+          WEB_PID=""
+          cleanup() {
+            if [ -n "$WEB_PID" ]; then kill "$WEB_PID" 2>/dev/null || true; fi
+            kill "$API_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:5291/health/ready >/dev/null; then break; fi
+            if [ "$attempt" -eq 60 ]; then cat /tmp/ced-api.log; exit 1; fi
+            sleep 2
+          done
+
+          echo "Starting CED Web host"
+          (cd src/CED.Web && exec env ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5080 dotnet bin/Release/net10.0/CED.Web.dll) > /tmp/ced-web.log 2>&1 &
+          WEB_PID=$!
+
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:5080/login >/dev/null; then break; fi
+            if [ "$attempt" -eq 60 ]; then cat /tmp/ced-web.log; exit 1; fi
+            sleep 2
+          done
+
+          echo "API and Web are ready; starting Playwright scenarios"
+          node tests/browser/responsive-rbac-smoke.cjs || { cat /tmp/ced-api.log; cat /tmp/ced-web.log; exit 1; }

@@ -1,10 +1,11 @@
 @page "/submissions"
 @inject CedApiClient Api
 @inject NavigationManager Navigation
+@inject Microsoft.JSInterop.IJSRuntime JS
 
 <PageTitle>My submissions | CED Central Energy Database</PageTitle>
 
-@if (!Api.IsAuthenticated)
+@if (!Api.IsAuthenticated || Api.Role != "Provider")
 {
     <div class="loading-state"><span class="material-symbols-outlined">lock</span><p>Sign in to continue.</p></div>
 }
@@ -144,7 +145,13 @@ else
                         @foreach (var item in submissions)
                         {
                             <tr>
-                                <td><strong>@item.Reference</strong></td>
+                                <td>
+                                    <strong>@item.Reference</strong>
+                                    @if (!string.IsNullOrWhiteSpace(item.DecisionReason))
+                                    {
+                                        <small class="decision-note"><span class="material-symbols-outlined">feedback</span> Rejection feedback: @item.DecisionReason</small>
+                                    }
+                                </td>
                                 <td>@item.ReportingYear</td>
                                 <td>@item.RecordCount</td>
                                 <td><span class="status-chip status-@item.Status.ToLowerInvariant()">@DisplayStatus(item.Status)</span></td>
@@ -312,6 +319,10 @@ else
 
     private async Task SubmitAsync(Guid id)
     {
+        var reference = submissions.FirstOrDefault(x => x.Id == id)?.Reference ?? "this submission";
+        if (!await JS.InvokeAsync<bool>("confirm", $"Submit {reference} for independent review? You will not be able to edit it unless a reviewer requests corrections."))
+            return;
+
         saving = true;
         var result = await Api.PostAsync($"/api/submissions/{id}/submit", new { });
         saving = false;

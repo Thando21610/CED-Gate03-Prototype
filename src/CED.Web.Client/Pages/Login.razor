@@ -2,6 +2,7 @@
 @using System.ComponentModel.DataAnnotations
 @using CED.Web.Client.Services
 @inject CedApiClient Api
+@inject ICedSessionStore SessionStore
 @inject NavigationManager Navigation
 
 <PageTitle>Sign in | CED Central Energy Database</PageTitle>
@@ -92,6 +93,7 @@
         var result = await Api.LoginAsync(form.Email, form.Password);
         if (result.Success)
         {
+            await SessionStore.SaveAsync();
             successMessage = result.Message;
             Navigation.NavigateTo("/");
         }

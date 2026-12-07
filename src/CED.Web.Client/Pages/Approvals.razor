@@ -1,10 +1,11 @@
 @page "/approvals"
 @inject CedApiClient Api
 @inject NavigationManager Navigation
+@inject Microsoft.JSInterop.IJSRuntime JS
 
 <PageTitle>Approval queue | CED Central Energy Database</PageTitle>
 
-@if (!Api.IsAuthenticated)
+@if (!Api.IsAuthenticated || Api.Role != "Approver")
 {
     <div class="loading-state"><span class="material-symbols-outlined">lock</span><p>Sign in to continue.</p></div>
 }
@@ -63,7 +64,7 @@ else
                         <span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle">@(recordDetails.ContainsKey(item.Id) ? "visibility_off" : "visibility")</span>
                         @(recordDetails.ContainsKey(item.Id) ? "Hide records" : "View records")
                     </button>
-                    <button class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick='() => DecideAsync(item.Id, "Reject")'>
+                    <button class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => BeginReject(item.Id)">
                         <span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle">cancel</span> Reject
                     </button>
                     <button class="btn btn-primary btn-sm" disabled="@busy" @onclick='() => DecideAsync(item.Id, "Approve")'>
@@ -72,6 +73,29 @@ else
                 </div>
             </article>
         }
+    }
+
+    @if (showRejectDialog)
+    {
+        <div class="ced-modal-backdrop">
+            <section class="ced-modal" role="dialog" aria-modal="true" aria-labelledby="reject-dialog-title">
+                <span class="material-symbols-outlined modal-icon">rate_review</span>
+                <h2 id="reject-dialog-title">Reject submission</h2>
+                <p>Explain what is wrong so the decision is clear and traceable in the audit record.</p>
+                <div class="field-group">
+                    <label for="rejection-reason">Reason for rejection</label>
+                    <InputTextArea id="rejection-reason" class="form-control" rows="4" maxlength="4000" @bind-Value="rejectionReason" />
+                    @if (rejectAttempted && string.IsNullOrWhiteSpace(rejectionReason))
+                    {
+                        <span class="validation-message">Enter a reason before confirming rejection.</span>
+                    }
+                </div>
+                <div class="workflow-actions modal-actions">
+                    <button class="btn btn-primary" disabled="@busy" @onclick="ConfirmRejectAsync">Confirm rejection</button>
+                    <button class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelReject">Cancel</button>
+                </div>
+            </section>
+        </div>
     }
 }
 
@@ -82,6 +106,10 @@ else
     private bool busy;
     private bool isError;
     private string? message;
+    private bool showRejectDialog;
+    private bool rejectAttempted;
+    private Guid? rejectionSubmissionId;
+    private string rejectionReason = string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
@@ -120,16 +148,58 @@ else
             SetMessage(result.Message, true);
     }
 
-    private async Task DecideAsync(Guid id, string decision)
+    private void BeginReject(Guid id)
     {
+        rejectionSubmissionId = id;
+        rejectionReason = string.Empty;
+        rejectAttempted = false;
+        showRejectDialog = true;
+    }
+
+    private void CancelReject()
+    {
+        showRejectDialog = false;
+        rejectionSubmissionId = null;
+        rejectionReason = string.Empty;
+        rejectAttempted = false;
+    }
+
+    private async Task ConfirmRejectAsync()
+    {
+        rejectAttempted = true;
+        if (string.IsNullOrWhiteSpace(rejectionReason) || !rejectionSubmissionId.HasValue)
+            return;
+
+        await DecideAsync(rejectionSubmissionId.Value, "Reject", rejectionReason.Trim());
+    }
+
+    private async Task DecideAsync(Guid id, string decision, string? comments = null)
+    {
+        var reference = items.FirstOrDefault(x => x.Id == id)?.Reference ?? "This submission";
+        if (decision == "Approve" &&
+            !await JS.InvokeAsync<bool>("confirm", $"Are you sure you want to approve {reference}? This will record the final approval decision."))
+            return;
+
         busy = true;
-        var result = await Api.PostAsync($"/api/approvals/{id}/decision", new ApprovalRequestDto(decision));
+        var result = await Api.PostAsync(
+            $"/api/approvals/{id}/decision",
+            new ApprovalRequestDto(decision, comments));
         busy = false;
-        SetMessage(result.Message, !result.Success);
+
         if (result.Success)
         {
+            SetMessage(decision == "Approve"
+                ? $"{reference} has been approved."
+                : $"{reference} has been rejected. The reason has been recorded.", false);
+            showRejectDialog = false;
+            rejectionSubmissionId = null;
+            rejectionReason = string.Empty;
             recordDetails.Remove(id);
             await LoadQueueAsync();
+        }
+        else
+        {
+            SetMessage(result.Message, true);
         }
     }
 

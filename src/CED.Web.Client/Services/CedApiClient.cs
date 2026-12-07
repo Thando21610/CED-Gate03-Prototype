@@ -215,3 +215,11 @@ public sealed record AdminOverviewDto(
     int Approved,
     int Rejected,
     int ActiveUsers);
+
+public sealed record EnergyRecordDetailsDto(
+    string Commodity,
+    string FlowType,
+    decimal Quantity,
+    string Unit,
+    decimal EnergyTerajoules,
+    bool UsedIllustrativeFactor);

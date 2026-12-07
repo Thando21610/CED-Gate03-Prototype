@@ -32,8 +32,8 @@ public sealed class CedApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContext>();
-            services.RemoveAll<CEDbContext>();
-            services.RemoveAll<DbContextOptions<CEDbContext>>();
+            services.RemoveAll<CEDDbContext>();
+            services.RemoveAll<DbContextOptions<CEDDbContext>>();
 
             services.AddSingleton<SqliteConnection>(_ =>
             {
@@ -42,11 +42,11 @@ public sealed class CedApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
                 return connection;
             });
 
-            services.AddDbContext<CEDbContext>((serviceProvider, options) =>
+            services.AddDbContext<CEDDbContext>((serviceProvider, options) =>
                 options.UseSqlite(serviceProvider.GetRequiredService<SqliteConnection>()));
 
             services.AddScoped<DbContext>(serviceProvider =>
-                serviceProvider.GetRequiredService<CEDbContext>());
+                serviceProvider.GetRequiredService<CEDDbContext>());
         });
     }
 

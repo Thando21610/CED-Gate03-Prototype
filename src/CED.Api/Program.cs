@@ -8,6 +8,7 @@ using CED.Infrastructure;
 using CED.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
@@ -82,6 +83,9 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+
+// Respect the HTTPS scheme forwarded by the managed Railway/IIS reverse proxy.
+app.UseForwardedHeaders();
 
 app.UseExceptionHandler(errorApp =>
 {

@@ -597,6 +597,23 @@ public static class SubmissionEndpoints
             });
         }
 
+        var approved = string.Equals(request.Decision, "Approve", StringComparison.OrdinalIgnoreCase);
+        if (!approved && string.IsNullOrWhiteSpace(request.Comments))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["comments"] = ["Provide a reason when rejecting a submission."]
+            });
+        }
+
+        if (request.Comments?.Length > 4000)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["comments"] = ["The rejection reason must be 4,000 characters or fewer."]
+            });
+        }
+
         var submission = await db.Set<EnergySubmission>()
             .SingleOrDefaultAsync(
                 x => x.Id == submissionId && x.OrganisationId == organisationId,
@@ -613,8 +630,6 @@ public static class SubmissionEndpoints
         }
 
         var now = DateTimeOffset.UtcNow;
-        var approved = string.Equals(request.Decision, "Approve", StringComparison.OrdinalIgnoreCase);
-
         if (approved)
             submission.Approve(approverId, now);
         else
@@ -626,7 +641,8 @@ public static class SubmissionEndpoints
             nameof(EnergySubmission),
             submission.Id,
             now,
-            correlationId: context.TraceIdentifier));
+            correlationId: context.TraceIdentifier,
+            afterState: approved ? "Approved" : $"Rejected: {request.Comments!.Trim()}"));
 
         await db.SaveChangesAsync(cancellationToken);
 
@@ -717,7 +733,7 @@ public sealed record EnergyRecordInput(
 
 public sealed record ReviewRequest(string Decision, string Comments);
 
-public sealed record ApprovalRequest(string Decision);
+public sealed record ApprovalRequest(string Decision, string? Comments = null);
 
 public sealed record EnergyRecordDetails(
     Guid CommodityId,

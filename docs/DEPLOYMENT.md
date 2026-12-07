@@ -59,7 +59,8 @@ Never commit these values to Git:
 | Setting | Purpose |
 | --- | --- |
 | `Jwt__SigningKey` | Random signing key of at least 32 bytes for the current JWT demo authentication |
-| `ApiBaseUrl` | Absolute HTTPS API base address configured for the Web host |
+| `DataProtection__KeysPath` | Persistent Web-service directory for protected browser-session keys (optional for ephemeral POC sessions) |
+   | `ApiBaseUrl` | Absolute HTTPS API base address configured for the Web host |
 | `ConnectionStrings__DefaultConnection` | SQLite connection string for isolated demo only; SQL Server support is not yet implemented |
 | `CED_DEMO_PASSWORD` | Development seeder input; do not enable shared demo accounts in production |
 | `ASPNETCORE_ENVIRONMENT` | Use `Production` for a hosted demonstration; do not enable Development publicly |
@@ -164,7 +165,7 @@ The current .NET architecture can be hosted as two Railway services from this re
 5. Deploy the API and verify both `/health` and `/health/ready` on its Railway HTTPS domain. Check logs for migrations and seed completion.
 6. Create a **Web** service from the same repository using `deploy/Dockerfile.web` and set `ApiBaseUrl` to the API's HTTPS origin, including the trailing slash. Set `ASPNETCORE_ENVIRONMENT=Staging` and `ASPNETCORE_HTTP_PORTS=8080`.
 7. Deploy Web and verify that its root route loads the CED dashboard entry point and `/login` works. Keep one Web replica for the POC because interactive server circuits are in-memory; multi-replica hosting needs a tested SignalR scale-out/session strategy.
-8. Add the Railway-provided Web hostname as a custom domain in Cloudflare DNS using the CNAME target Railway supplies. Complete Railway domain verification first, use Cloudflare SSL/TLS **Full (strict)**, and verify SignalR/WebSocket connectivity through the proxy. Do not configure a Cloudflare Pages project for this server-rendered app.
+9. Add the Railway-provided Web hostname as a custom domain in Cloudflare DNS using the CNAME target Railway supplies. Complete Railway domain verification first, use Cloudflare SSL/TLS **Full (strict)**, and verify SignalR/WebSocket connectivity through the proxy. Do not configure a Cloudflare Pages project for this server-rendered app.
 
 ### Demo login verification
 

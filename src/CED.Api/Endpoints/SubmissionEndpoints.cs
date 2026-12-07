@@ -66,17 +66,17 @@ public static class SubmissionEndpoints
                 on submission.ReportingPeriodId equals period.Id
             where submission.OrganisationId == organisationId &&
                   submission.SubmittedByUserId == userId
-            select new ProviderSubmissionListItem(
+            select new SubmissionListItem(
                 submission.Id,
                 submission.ReportingPeriodId,
                 submission.SubmissionReference,
                 submission.Status.ToString(),
                 period.Year,
                 submission.SubmittedAtUtc,
-                db.Set<EnergyRecord>().Count(record => record.SubmissionId == submission.Id),
-                null))
+                db.Set<EnergyRecord>().Count(record => record.SubmissionId == submission.Id)))
             .ToListAsync(cancellationToken);
 
+        var rejectionReasons = new Dictionary<Guid, string?>();
         if (items.Count > 0)
         {
             var submissionIds = items.Select(item => item.Id).ToArray();
@@ -88,16 +88,23 @@ public static class SubmissionEndpoints
                 .Select(audit => new { audit.EntityId, audit.AfterState })
                 .ToListAsync(cancellationToken);
 
-            var rejectionReasons = rejectionEvents
+            rejectionReasons = rejectionEvents
                 .GroupBy(audit => audit.EntityId)
                 .ToDictionary(group => group.Key, group => group.First().AfterState);
-            items = items.Select(item => item with
-            {
-                DecisionReason = rejectionReasons.GetValueOrDefault(item.Id)
-            }).ToList();
+
         }
 
-        return Results.Ok(items.OrderByDescending(x => x.SubmittedAtUtc ?? DateTimeOffset.MinValue));
+        var providerItems = items.Select(item => new ProviderSubmissionListItem(
+            item.Id,
+            item.ReportingPeriodId,
+            item.Reference,
+            item.Status,
+            item.ReportingYear,
+            item.SubmittedAtUtc,
+            item.RecordCount,
+            rejectionReasons.GetValueOrDefault(item.Id))).ToList();
+
+        return Results.Ok(providerItems.OrderByDescending(x => x.SubmittedAtUtc ?? DateTimeOffset.MinValue));
     }
 
     private static async Task<IResult> CreateAsync(

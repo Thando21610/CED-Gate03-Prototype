@@ -4,7 +4,7 @@
 
 <PageTitle>Administration | CED Central Energy Database</PageTitle>
 
-@if (!Api.IsAuthenticated)
+@if (!Api.IsAuthenticated || Api.Role != "Administrator")
 {
     <div class="loading-state"><span class="material-symbols-outlined">lock</span><p>Sign in to continue.</p></div>
 }

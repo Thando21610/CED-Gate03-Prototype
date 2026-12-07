@@ -183,6 +183,10 @@ public sealed class SubmissionWorkflowTests(CedApiFactory factory)
         var audit = await db.Set<AuditEvent>().SingleAsync(x =>
             x.EntityId == submission.Id && x.EventType == "SubmissionRejected");
         Assert.Contains(reason, audit.AfterState);
+
+        var providerHistory = await provider.GetFromJsonAsync<List<SubmissionListItem>>("/api/submissions/mine");
+        var rejectedItem = Assert.Single(providerHistory!, x => x.Id == submission.Id);
+        Assert.Equal(reason, rejectedItem.DecisionReason);
     }
 
     [Fact]

@@ -60,18 +60,21 @@ public static class SubmissionEndpoints
         if (!TryGetScope(context.User, out var userId, out var organisationId))
             return Results.Unauthorized();
 
-        var items = await db.Set<EnergySubmission>()
-            .Where(x => x.OrganisationId == organisationId &&
-                        x.SubmittedByUserId == userId)
-            .OrderByDescending(x => x.CreatedAtUtc)
-            .Select(x => new SubmissionListItem(
-                x.Id,
-                x.ReportingPeriodId,
-                x.SubmissionReference,
-                x.Status.ToString(),
-                db.Set<ReportingPeriod>().Where(period => period.Id == x.ReportingPeriodId).Select(period => period.Year).FirstOrDefault(),
-                x.SubmittedAtUtc,
-                db.Set<EnergyRecord>().Count(record => record.SubmissionId == x.Id)))
+        var items = await (
+            from submission in db.Set<EnergySubmission>()
+            join period in db.Set<ReportingPeriod>()
+                on submission.ReportingPeriodId equals period.Id
+            where submission.OrganisationId == organisationId &&
+                  submission.SubmittedByUserId == userId
+            orderby submission.CreatedAtUtc descending
+            select new SubmissionListItem(
+                submission.Id,
+                submission.ReportingPeriodId,
+                submission.SubmissionReference,
+                submission.Status.ToString(),
+                period.Year,
+                submission.SubmittedAtUtc,
+                db.Set<EnergyRecord>().Count(record => record.SubmissionId == submission.Id)))
             .ToListAsync(cancellationToken);
 
         return Results.Ok(items);
@@ -246,22 +249,25 @@ public static class SubmissionEndpoints
         if (!TryGetScope(context.User, out var reviewerId, out var organisationId))
             return Results.Unauthorized();
 
-        var items = await db.Set<EnergySubmission>()
-            .Where(x => x.OrganisationId == organisationId &&
-                        x.SubmittedByUserId != reviewerId &&
-                        ((x.Status == SubmissionStatus.Submitted ||
-                          x.Status == SubmissionStatus.Resubmitted) ||
-                         (x.Status == SubmissionStatus.UnderReview &&
-                          x.ReviewedByUserId == reviewerId)))
-            .OrderBy(x => x.SubmittedAtUtc)
-            .Select(x => new SubmissionListItem(
-                x.Id,
-                x.ReportingPeriodId,
-                x.SubmissionReference,
-                x.Status.ToString(),
-                db.Set<ReportingPeriod>().Where(period => period.Id == x.ReportingPeriodId).Select(period => period.Year).FirstOrDefault(),
-                x.SubmittedAtUtc,
-                db.Set<EnergyRecord>().Count(record => record.SubmissionId == x.Id)))
+        var items = await (
+            from submission in db.Set<EnergySubmission>()
+            join period in db.Set<ReportingPeriod>()
+                on submission.ReportingPeriodId equals period.Id
+            where submission.OrganisationId == organisationId &&
+                  submission.SubmittedByUserId != reviewerId &&
+                  ((submission.Status == SubmissionStatus.Submitted ||
+                    submission.Status == SubmissionStatus.Resubmitted) ||
+                   (submission.Status == SubmissionStatus.UnderReview &&
+                    submission.ReviewedByUserId == reviewerId))
+            orderby submission.SubmittedAtUtc
+            select new SubmissionListItem(
+                submission.Id,
+                submission.ReportingPeriodId,
+                submission.SubmissionReference,
+                submission.Status.ToString(),
+                period.Year,
+                submission.SubmittedAtUtc,
+                db.Set<EnergyRecord>().Count(record => record.SubmissionId == submission.Id)))
             .ToListAsync(cancellationToken);
 
         return Results.Ok(items);
@@ -553,20 +559,23 @@ public static class SubmissionEndpoints
         if (!TryGetScope(context.User, out var approverId, out var organisationId))
             return Results.Unauthorized();
 
-        var items = await db.Set<EnergySubmission>()
-            .Where(x => x.OrganisationId == organisationId &&
-                        x.Status == SubmissionStatus.RecommendedForApproval &&
-                        x.SubmittedByUserId != approverId &&
-                        x.ReviewedByUserId != approverId)
-            .OrderBy(x => x.SubmittedAtUtc)
-            .Select(x => new SubmissionListItem(
-                x.Id,
-                x.ReportingPeriodId,
-                x.SubmissionReference,
-                x.Status.ToString(),
-                db.Set<ReportingPeriod>().Where(period => period.Id == x.ReportingPeriodId).Select(period => period.Year).FirstOrDefault(),
-                x.SubmittedAtUtc,
-                db.Set<EnergyRecord>().Count(record => record.SubmissionId == x.Id)))
+        var items = await (
+            from submission in db.Set<EnergySubmission>()
+            join period in db.Set<ReportingPeriod>()
+                on submission.ReportingPeriodId equals period.Id
+            where submission.OrganisationId == organisationId &&
+                  submission.Status == SubmissionStatus.RecommendedForApproval &&
+                  submission.SubmittedByUserId != approverId &&
+                  submission.ReviewedByUserId != approverId
+            orderby submission.SubmittedAtUtc
+            select new SubmissionListItem(
+                submission.Id,
+                submission.ReportingPeriodId,
+                submission.SubmissionReference,
+                submission.Status.ToString(),
+                period.Year,
+                submission.SubmittedAtUtc,
+                db.Set<EnergyRecord>().Count(record => record.SubmissionId == submission.Id)))
             .ToListAsync(cancellationToken);
 
         return Results.Ok(items);

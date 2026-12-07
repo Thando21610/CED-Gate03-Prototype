@@ -35,6 +35,10 @@ public static class SubmissionEndpoints
         approvals.MapGet("/queue", GetApprovalQueueAsync);
         approvals.MapPost("/{submissionId:guid}/decision", ApprovalDecisionAsync);
 
+        endpoints.MapGet("/api/reference-data", GetReferenceDataAsync)
+            .WithTags("Reference data")
+            .RequireAuthorization();
+
         endpoints.MapGet("/api/admin/overview", GetAdminOverviewAsync)
             .WithTags("Administration")
             .RequireAuthorization("AdministratorOnly");
@@ -437,6 +441,25 @@ public static class SubmissionEndpoints
         await db.SaveChangesAsync(cancellationToken);
 
         return Results.Ok(new { submission.Id, status = submission.Status.ToString() });
+    }
+
+    private static async Task<IResult> GetReferenceDataAsync(
+        DbContext db,
+        CancellationToken cancellationToken)
+    {
+        var reportingPeriods = await db.Set<ReportingPeriod>()
+            .Where(x => x.IsOpen)
+            .OrderByDescending(x => x.Year)
+            .Select(x => new { x.Id, x.Year, x.StartDate, x.EndDate })
+            .ToListAsync(cancellationToken);
+
+        var commodities = await db.Set<EnergyCommodity>()
+            .Where(x => x.IsActive)
+            .OrderBy(x => x.Name)
+            .Select(x => new { x.Id, x.Code, x.Name, x.BaseUnit })
+            .ToListAsync(cancellationToken);
+
+        return Results.Ok(new { reportingPeriods, commodities });
     }
 
     private static async Task<IResult> GetAdminOverviewAsync(

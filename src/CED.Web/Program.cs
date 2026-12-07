@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
+using CED.Web.Services;
 using Microsoft.AspNetCore.HttpOverrides;
 using CED.Web.Components;
 using CED.Web.Client.Services;
@@ -12,6 +14,8 @@ if (!Uri.TryCreate(apiBaseUrl, UriKind.Absolute, out var apiBaseUri))
 
 builder.Services.AddHttpClient("CED.Api", client =>
     client.BaseAddress = apiBaseUri);
+builder.Services.AddScoped<ProtectedSessionStorage>();
+builder.Services.AddScoped<CedSessionStore>();
 builder.Services.AddScoped(sp => new CedApiClient(
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("CED.Api")));
 

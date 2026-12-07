@@ -24,12 +24,15 @@ const viewports = [
   try {
     for (const viewport of viewports) {
       for (const account of accounts) {
-        const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height } });
+        const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, isMobile: viewport.name !== "desktop", hasTouch: viewport.name !== "desktop" });
         const page = await context.newPage();
         const pageErrors = [];
         page.on("pageerror", error => pageErrors.push(error.message));
 
         await page.goto(baseUrl + "/login", { waitUntil: "domcontentloaded" });
+        const loginDimensions = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
+        assert.ok(loginDimensions.document <= loginDimensions.viewport + 1,
+          viewport.name + " login horizontal overflow: " + JSON.stringify(loginDimensions));
         await page.locator("#email").fill(account.email);
         await page.locator("#password").fill(password);
         await page.locator("button.login-button").click();
@@ -45,7 +48,10 @@ const viewports = [
         for (const route of account.forbidden) {
           assert.equal(await page.locator(".ced-nav a[href='" + route + "']").count(), 0,
             account.role + " can see forbidden navigation " + route);
-          await page.goto(baseUrl + route, { waitUntil: "domcontentloaded" });
+          await page.evaluate(route => {
+            window.history.pushState({}, "", route);
+            window.dispatchEvent(new PopStateEvent("popstate"));
+          }, route);
           await page.waitForURL(baseUrl + "/", { timeout: 10000 });
           await page.locator(".page-heading h1").waitFor({ timeout: 10000 });
           assert.match(await page.locator(".page-heading h1").innerText(), /Welcome back/i,

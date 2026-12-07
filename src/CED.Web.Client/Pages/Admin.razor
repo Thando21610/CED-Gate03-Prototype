@@ -1,0 +1,71 @@
+@page "/admin"
+@inject CedApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Administration | CED Central Energy Database</PageTitle>
+
+@if (!Api.IsAuthenticated)
+{
+    <div class="loading-state"><span class="material-symbols-outlined">lock</span><p>Sign in to continue.</p></div>
+}
+else
+{
+    <section class="page-heading">
+        <div><p class="eyebrow">ADMINISTRATOR WORKSPACE</p><h1>Administration overview</h1><p class="muted">Monitor reporting activity and user assignments for @Api.OrganisationCode.</p></div>
+        <span class="role-pill">Administrator</span>
+    </section>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-warning" role="status">@errorMessage</div>
+    }
+
+    @if (overview is null)
+    {
+        <div class="loading-state"><span class="material-symbols-outlined">sync</span><p>Loading organisation overview…</p></div>
+    }
+    else
+    {
+        <section class="metric-grid">
+            <article class="metric-card"><span class="material-symbols-outlined">dataset</span><span class="metric-label">Total submissions</span><strong>@overview.TotalSubmissions</strong></article>
+            <article class="metric-card"><span class="material-symbols-outlined">edit_note</span><span class="metric-label">Drafts</span><strong>@overview.Drafts</strong></article>
+            <article class="metric-card"><span class="material-symbols-outlined">fact_check</span><span class="metric-label">Awaiting review</span><strong>@overview.AwaitingReview</strong></article>
+            <article class="metric-card"><span class="material-symbols-outlined">rate_review</span><span class="metric-label">Under review</span><strong>@overview.UnderReview</strong></article>
+            <article class="metric-card"><span class="material-symbols-outlined">approval</span><span class="metric-label">Awaiting approval</span><strong>@overview.AwaitingApproval</strong></article>
+            <article class="metric-card"><span class="material-symbols-outlined">verified</span><span class="metric-label">Approved</span><strong>@overview.Approved</strong></article>
+            <article class="metric-card"><span class="material-symbols-outlined">cancel</span><span class="metric-label">Rejected</span><strong>@overview.Rejected</strong></article>
+            <article class="metric-card"><span class="material-symbols-outlined">group</span><span class="metric-label">Active user assignments</span><strong>@overview.ActiveUsers</strong></article>
+        </section>
+
+        <section class="content-panel">
+            <div class="panel-heading"><div><h2>Workflow controls</h2><p>Each stage is protected by role-based access and organisation scoping.</p></div></div>
+            <div class="workflow-card">
+                <div class="workflow-card-header"><div><h3>Maker-checker separation</h3><div class="workflow-meta">Providers cannot review their own submissions. Approvers must be independent of both the provider and reviewer.</div></div><span class="material-symbols-outlined" style="color:var(--ced-teal)">shield</span></div>
+            </div>
+            <div class="workflow-card">
+                <div class="workflow-card-header"><div><h3>Audit trail</h3><div class="workflow-meta">Draft creation, submission, review and final decisions are recorded as audit events.</div></div><span class="material-symbols-outlined" style="color:var(--ced-teal)">history</span></div>
+            </div>
+            <div class="alert alert-warning mt-3">This POC provides organisation-level monitoring. External identity, document storage and reporting integrations are simulated and are not production-connected.</div>
+        </section>
+    }
+}
+
+@code {
+    private AdminOverviewDto? overview;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Api.IsAuthenticated || Api.Role != "Administrator")
+        {
+            Navigation.NavigateTo(Api.IsAuthenticated ? "/" : "/login");
+            return;
+        }
+
+        var result = await Api.GetAsync<AdminOverviewDto>("/api/admin/overview");
+        if (result.Success)
+            overview = result.Data;
+        else
+            errorMessage = result.Message;
+    }
+}

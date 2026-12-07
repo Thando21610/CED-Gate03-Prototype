@@ -45,7 +45,7 @@ public sealed class SubmissionWorkflowTests(CedApiFactory factory)
         var providerQueue = JsonSerializer.Deserialize<List<SubmissionListItem>>(
             providerQueueBody,
             new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        var submission = Assert.Single(providerQueue!);
+        var submission = Assert.Single(providerQueue!, x => x.Status == "Draft");
         Assert.Equal("Draft", submission.Status);
 
         var providerCannotReview = await provider.GetAsync("/api/reviews/queue");

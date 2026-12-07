@@ -134,6 +134,10 @@ Before SQL Server production use, implement a provider-selection abstraction, SQ
 - [ ] Independent Approver can inspect and approve/reject.
 - [ ] Provider and Administrator see the updated status/summary.
 - [ ] Invalid credentials, missing fields, forbidden roles and invalid status transitions return safe user-facing messages.
+- [ ] Each role's direct URL access is restricted; manually entering another role's route returns the user to their own dashboard.
+- [ ] Sign out clears the protected browser session and API authorization header; refreshing afterwards must not restore the signed-in workspace.
+- [ ] Expired or rejected sessions clear protected browser state and return the user to sign-in with a plain-language message.
+- [ ] Verify the seeded Provider, Reviewer, Approver and Administrator accounts use distinct email identities and the same isolated POC-only password.
 - [ ] Audit events are present for the expected actions.
 - [ ] No exception detail, signing key, password or database path appears in browser responses or public logs.
 - [ ] Backup and restore procedure has been exercised.
@@ -189,7 +193,7 @@ Sign in separately as `provider@ced.demo`, `reviewer@ced.demo`, `approver@ced.de
 
 - SQL Server provider and migrations.
 - Entra ID SSO and individual identities; remove shared demo password.
-- Production session/token lifecycle, persistent and rotated Data Protection keys, multi-instance circuit strategy and formal CSRF/XSS security review.
+- Production session/token lifecycle (including server-side revocation or refresh-token rotation; current sign-out clears the browser-held token but does not provide a JWT denylist), persistent and rotated Data Protection keys, multi-instance circuit strategy and formal CSRF/XSS security review.
 - Real database readiness/health checks.
 - Secure document storage, scanning, retention and access controls.
 - Approved Microsoft 365, Power Platform, Power BI and background job integrations.

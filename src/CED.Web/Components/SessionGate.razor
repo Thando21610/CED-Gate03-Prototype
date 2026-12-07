@@ -1,0 +1,48 @@
+@using Microsoft.JSInterop
+@inject CED.Web.Services.CedSessionStore SessionStore
+
+@if (ready)
+{
+    @ChildContent
+}
+else
+{
+    <div class="loading-state" role="status" aria-live="polite">
+        <span class="material-symbols-outlined">lock_clock</span>
+        <p>Restoring your secure sign-in…</p>
+    </div>
+}
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private bool ready;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        try
+        {
+            await SessionStore.RestoreAsync();
+        }
+        catch (Exception exception) when (
+            exception is InvalidOperationException or JSException or System.Security.Cryptography.CryptographicException)
+        {
+            try
+            {
+                await SessionStore.ClearAsync();
+            }
+            catch (JSException)
+            {
+                // Browser storage may be unavailable; continue to the sign-in page.
+            }
+        }
+        finally
+        {
+            ready = true;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+}

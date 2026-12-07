@@ -565,7 +565,6 @@ public static class SubmissionEndpoints
                   submission.Status == SubmissionStatus.RecommendedForApproval &&
                   submission.SubmittedByUserId != approverId &&
                   submission.ReviewedByUserId != approverId
-            orderby submission.SubmittedAtUtc
             select new SubmissionListItem(
                 submission.Id,
                 submission.ReportingPeriodId,

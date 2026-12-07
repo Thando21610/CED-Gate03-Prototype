@@ -58,7 +58,8 @@ jobs:
         run: |
           set -euo pipefail
           rm -f /tmp/ced-browser-tests.db*
-          ASPNETCORE_URLS=http://127.0.0.1:5291 dotnet run --no-build --configuration Release --no-launch-profile --project src/CED.Api/CED.Api.csproj > /tmp/ced-api.log 2>&1 &
+          echo "Starting CED API"
+          (cd src/CED.Api && exec env ASPNETCORE_URLS=http://127.0.0.1:5291 dotnet bin/Release/net10.0/CED.Api.dll) > /tmp/ced-api.log 2>&1 &
           API_PID=$!
           WEB_PID=""
           cleanup() {
@@ -73,7 +74,8 @@ jobs:
             sleep 2
           done
 
-          ASPNETCORE_URLS=http://127.0.0.1:5080 dotnet run --no-build --configuration Release --no-launch-profile --project src/CED.Web/CED.Web.csproj > /tmp/ced-web.log 2>&1 &
+          echo "Starting CED Web host"
+          (cd src/CED.Web && exec env ASPNETCORE_URLS=http://127.0.0.1:5080 dotnet bin/Release/net10.0/CED.Web.dll) > /tmp/ced-web.log 2>&1 &
           WEB_PID=$!
 
           for attempt in $(seq 1 60); do
@@ -82,4 +84,5 @@ jobs:
             sleep 2
           done
 
-          node tests/browser/responsive-rbac-smoke.cjs
+          echo "API and Web are ready; starting Playwright scenarios"
+          node tests/browser/responsive-rbac-smoke.cjs || { cat /tmp/ced-api.log; cat /tmp/ced-web.log; exit 1; }

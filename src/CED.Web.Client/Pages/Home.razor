@@ -111,7 +111,7 @@ else
 
     @if (!string.IsNullOrWhiteSpace(loadError))
     {
-        <div class="alert alert-warning" role="status">@loadError</div>
+        <Toast Message="@loadError" Kind="warning" />
     }
 }
 

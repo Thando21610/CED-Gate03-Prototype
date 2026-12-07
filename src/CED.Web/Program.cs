@@ -3,6 +3,17 @@ using CED.Web.Client.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var apiBaseUrl = builder.Configuration["ApiBaseUrl"] ?? "http://localhost:5291/";
+if (!Uri.TryCreate(apiBaseUrl, UriKind.Absolute, out var apiBaseUri))
+{
+    throw new InvalidOperationException("Configure ApiBaseUrl with a valid absolute CED API address.");
+}
+
+builder.Services.AddHttpClient("CED.Api", client =>
+    client.BaseAddress = apiBaseUri);
+builder.Services.AddScoped(sp => new CedApiClient(
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient("CED.Api")));
+
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();

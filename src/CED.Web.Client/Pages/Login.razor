@@ -26,11 +26,11 @@
 
         @if (!string.IsNullOrWhiteSpace(errorMessage))
         {
-            <div class="alert alert-danger" role="alert">@errorMessage</div>
+            <Toast Message="@errorMessage" Kind="error" />
         }
         @if (!string.IsNullOrWhiteSpace(successMessage))
         {
-            <div class="alert alert-success" role="status">@successMessage</div>
+            <Toast Message="@successMessage" Kind="success" />
         }
 
         <EditForm Model="form" OnValidSubmit="SignInAsync">

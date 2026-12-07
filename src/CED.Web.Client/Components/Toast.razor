@@ -1,0 +1,31 @@
+@if (!string.IsNullOrWhiteSpace(Message) && !dismissed)
+{
+    <div class="ced-toast toast-@Kind" role="@(Kind == "error" ? "alert" : "status")" aria-live="polite">
+        <span class="material-symbols-outlined toast-icon">@IconName</span>
+        <span class="toast-copy">@Message</span>
+        <button type="button" class="toast-dismiss" aria-label="Dismiss notification" @onclick="Dismiss">
+            <span class="material-symbols-outlined">close</span>
+        </button>
+    </div>
+}
+
+@code {
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public string Kind { get; set; } = "success";
+
+    private bool dismissed;
+
+    private string IconName => Kind switch
+    {
+        "error" => "error",
+        "warning" => "warning",
+        _ => "check_circle"
+    };
+
+    protected override void OnParametersSet()
+    {
+        dismissed = false;
+    }
+
+    private void Dismiss() => dismissed = true;
+}

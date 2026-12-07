@@ -7,6 +7,7 @@ using CED.Domain.Enums;
 using CED.Infrastructure;
 using CED.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
@@ -82,6 +83,33 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
+app.UseExceptionHandler(errorApp =>
+{
+    errorApp.Run(async context =>
+    {
+        var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+        var logger = context.RequestServices
+            .GetRequiredService<ILoggerFactory>()
+            .CreateLogger("CED.Api");
+
+        if (exception is not null)
+            logger.LogError(exception, "Unhandled API error. Trace ID: {TraceId}", context.TraceIdentifier);
+
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        context.Response.ContentType = "application/problem+json";
+
+        await context.Response.WriteAsJsonAsync(new
+        {
+            title = "An unexpected error occurred.",
+            status = StatusCodes.Status500InternalServerError,
+            detail = app.Environment.IsEnvironment("Testing") && exception is not null
+                ? exception.ToString()
+                : "The request could not be completed. Please try again or contact support.",
+            traceId = context.TraceIdentifier
+        });
+    });
+});
+
 if (app.Environment.IsDevelopment())
 {
     var demoPassword = builder.Configuration["CED_DEMO_PASSWORD"];
@@ -124,3 +152,5 @@ app.MapAuthEndpoints();
 app.MapSubmissionEndpoints();
 
 app.Run();
+
+public partial class Program { }

@@ -118,7 +118,7 @@ public static class SubmissionEndpoints
         {
             if (input.CommodityId == Guid.Empty ||
                 string.IsNullOrWhiteSpace(input.Unit) ||
-                input.Quantity < 0 ||
+                input.Quantity <= 0 ||
                 !Enum.TryParse<EnergyFlowType>(input.FlowType, true, out var flowType) ||
                 !Enum.IsDefined(flowType))
             {
@@ -330,7 +330,7 @@ public static class SubmissionEndpoints
         {
             if (input.CommodityId == Guid.Empty ||
                 string.IsNullOrWhiteSpace(input.Unit) ||
-                input.Quantity < 0 ||
+                input.Quantity <= 0 ||
                 !Enum.TryParse<EnergyFlowType>(input.FlowType, true, out var flowType) ||
                 !Enum.IsDefined(flowType))
             {

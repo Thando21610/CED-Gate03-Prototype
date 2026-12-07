@@ -3,93 +3,85 @@
 @inject CedApiClient Api
 @inject NavigationManager Navigation
 
-<PageTitle>Dashboard | CED Central Energy Database</PageTitle>
+<PageTitle>@(Api.IsAuthenticated ? "Dashboard | CED Central Energy Database" : "Central Energy Database | GreenBDG Africa")</PageTitle>
 
 @if (!Api.IsAuthenticated)
 {
-    <div class="loading-state">
-        <span class="material-symbols-outlined">lock</span>
-        <p>Taking you to sign in…</p>
-    </div>
+    <section class="ced-landing-hero">
+        <div class="landing-copy">
+            <p class="eyebrow">GREENBDG AFRICA · GATE 03 PROOF OF CONCEPT</p>
+            <h1>One clear view of the energy data that informs better decisions.</h1>
+            <p class="landing-lead">The Central Energy Database (CED) demonstrates a governed workspace for collecting, checking and approving organisational energy information through a traceable reporting process.</p>
+            <div class="landing-actions">
+                <a class="btn btn-primary" href="/login"><span class="material-symbols-outlined">login</span> Sign in to CED</a>
+                <a class="btn btn-outline-secondary" href="#how-it-works">Explore the workflow</a>
+            </div>
+            <div class="landing-note"><span class="material-symbols-outlined">info</span><span>Gate 03 demonstration environment. Sample data and conversion factors are illustrative; external integrations are not connected.</span></div>
+        </div>
+        <div class="landing-visual" aria-label="Illustration of connected energy reporting">
+            <div class="landing-orbit orbit-one"></div>
+            <div class="landing-orbit orbit-two"></div>
+            <div class="landing-core"><span class="material-symbols-outlined">energy_savings_leaf</span><strong>CED</strong><small>ENERGY DATA</small></div>
+            <div class="landing-float float-top"><span class="material-symbols-outlined">electric_bolt</span><span><strong>Capture</strong><small>Structured records</small></span></div>
+            <div class="landing-float float-right"><span class="material-symbols-outlined">fact_check</span><span><strong>Review</strong><small>Independent checks</small></span></div>
+            <div class="landing-float float-bottom"><span class="material-symbols-outlined">verified</span><span><strong>Approve</strong><small>Auditable decisions</small></span></div>
+        </div>
+    </section>
+
+    <section class="landing-section">
+        <div class="landing-section-heading"><p class="eyebrow">THE PURPOSE</p><h2>A consistent reporting process, from source data to decision</h2><p>CED is intended to support trusted energy information for planning, analysis and reporting. This POC focuses on proving the core reporting hand-offs and access controls before broader capabilities are developed.</p></div>
+        <div class="landing-feature-grid">
+            <article class="landing-feature"><span class="material-symbols-outlined">dataset</span><h3>Structured energy data</h3><p>Capture reporting-period, commodity, flow, quantity and unit information in a consistent format.</p></article>
+            <article class="landing-feature"><span class="material-symbols-outlined">admin_panel_settings</span><h3>Role-based access</h3><p>Keep provider, reviewer, approver and administrator workspaces aligned to assigned responsibilities.</p></article>
+            <article class="landing-feature"><span class="material-symbols-outlined">rule</span><h3>Maker-checker controls</h3><p>Separate submission, review and final approval so users cannot approve their own work.</p></article>
+            <article class="landing-feature"><span class="material-symbols-outlined">history</span><h3>Traceable workflow</h3><p>Record key reporting actions and decisions to support a clear audit history.</p></article>
+        </div>
+    </section>
+
+    <section class="landing-section landing-workflow" id="how-it-works">
+        <div class="landing-section-heading"><p class="eyebrow">HOW IT WORKS</p><h2>Four roles. One connected reporting journey.</h2><p>Each stage hands the same submission to the next authorised role.</p></div>
+        <div class="landing-steps">
+            <article class="landing-step"><span class="step-number">01</span><span class="material-symbols-outlined">edit_document</span><h3>Provider submits</h3><p>Prepare an energy report and send it for review.</p></article>
+            <article class="landing-step"><span class="step-number">02</span><span class="material-symbols-outlined">fact_check</span><h3>Reviewer checks</h3><p>Inspect the records, request corrections or recommend approval.</p></article>
+            <article class="landing-step"><span class="step-number">03</span><span class="material-symbols-outlined">verified_user</span><h3>Approver decides</h3><p>Independently approve or reject the reviewed submission.</p></article>
+            <article class="landing-step"><span class="step-number">04</span><span class="material-symbols-outlined">monitoring</span><h3>Administrator monitors</h3><p>View organisation-level activity and user assignment totals.</p></article>
+        </div>
+    </section>
+
+    <section class="landing-bottom-cta">
+        <div><p class="eyebrow">CED GATE 03 POC</p><h2>Continue to your CED workspace</h2><p>Sign in with the demonstration account assigned to your role.</p></div>
+        <a class="btn btn-primary" href="/login">Open sign in <span class="material-symbols-outlined">arrow_forward</span></a>
+    </section>
 }
 else
 {
     <section class="page-heading">
-        <div>
-            <p class="eyebrow">CENTRAL ENERGY DATABASE</p>
-            <h1>Welcome back, @Api.DisplayName</h1>
-            <p class="muted">Your @Api.Role workspace for @Api.OrganisationCode.</p>
-        </div>
+        <div><p class="eyebrow">CENTRAL ENERGY DATABASE</p><h1>Welcome back, @Api.DisplayName</h1><p class="muted">Your @Api.Role workspace for @Api.OrganisationCode.</p></div>
         <span class="role-pill">@Api.Role</span>
     </section>
-
     <section class="welcome-panel">
         <div class="welcome-icon"><span class="material-symbols-outlined">energy_savings_leaf</span></div>
-        <div>
-            <h2>Energy reporting workspace</h2>
-            <p>Capture, review and approve energy information through one clear, auditable process.</p>
-        </div>
+        <div><h2>Energy reporting workspace</h2><p>Capture, review and approve energy information through one clear, auditable process.</p></div>
     </section>
 
     @if (Api.Role == "Provider")
     {
         <section class="metric-grid">
-            <article class="metric-card">
-                <span class="material-symbols-outlined">description</span>
-                <span class="metric-label">Your submissions</span>
-                <strong>@submissions.Count</strong>
-            </article>
-            <article class="metric-card">
-                <span class="material-symbols-outlined">edit_note</span>
-                <span class="metric-label">Drafts</span>
-                <strong>@submissions.Count(x => x.Status == "Draft" || x.Status == "CorrectionRequested")</strong>
-            </article>
-            <article class="metric-card">
-                <span class="material-symbols-outlined">hourglass_top</span>
-                <span class="metric-label">In review</span>
-                <strong>@submissions.Count(x => x.Status is "Submitted" or "Resubmitted" or "UnderReview" or "RecommendedForApproval")</strong>
-            </article>
+            <article class="metric-card"><span class="material-symbols-outlined">description</span><span class="metric-label">Your submissions</span><strong>@submissions.Count</strong></article>
+            <article class="metric-card"><span class="material-symbols-outlined">edit_note</span><span class="metric-label">Drafts and corrections</span><strong>@submissions.Count(x => x.Status is "Draft" or "CorrectionRequested")</strong></article>
+            <article class="metric-card"><span class="material-symbols-outlined">hourglass_top</span><span class="metric-label">In review</span><strong>@submissions.Count(x => x.Status is "Submitted" or "Resubmitted" or "UnderReview" or "RecommendedForApproval")</strong></article>
         </section>
-        <a class="action-card" href="/submissions">
-            <span class="action-icon"><span class="material-symbols-outlined">add_circle</span></span>
-            <span><strong>Manage energy submissions</strong><small>Create a reporting draft, add energy records and submit it for review.</small></span>
-            <span class="material-symbols-outlined action-arrow">arrow_forward</span>
-        </a>
+        <a class="action-card" href="/submissions"><span class="action-icon"><span class="material-symbols-outlined">add_circle</span></span><span><strong>Manage energy submissions</strong><small>Create a reporting draft, add energy records and submit it for review.</small></span><span class="material-symbols-outlined action-arrow">arrow_forward</span></a>
     }
     else if (Api.Role == "Reviewer")
     {
-        <section class="metric-grid">
-            <article class="metric-card">
-                <span class="material-symbols-outlined">fact_check</span>
-                <span class="metric-label">Waiting for review</span>
-                <strong>@queue.Count</strong>
-            </article>
-            <article class="metric-card">
-                <span class="material-symbols-outlined">task_alt</span>
-                <span class="metric-label">Assigned to you</span>
-                <strong>—</strong>
-            </article>
-        </section>
-        <a class="action-card" href="/reviews">
-            <span class="action-icon"><span class="material-symbols-outlined">rate_review</span></span>
-            <span><strong>Open review queue</strong><small>Check submitted energy data and request corrections or recommend approval.</small></span>
-            <span class="material-symbols-outlined action-arrow">arrow_forward</span>
-        </a>
+        <section class="metric-grid"><article class="metric-card"><span class="material-symbols-outlined">fact_check</span><span class="metric-label">Available for review</span><strong>@queue.Count</strong></article></section>
+        <a class="action-card" href="/reviews"><span class="action-icon"><span class="material-symbols-outlined">rate_review</span></span><span><strong>Open review queue</strong><small>Check submitted energy data and request corrections or recommend approval.</small></span><span class="material-symbols-outlined action-arrow">arrow_forward</span></a>
     }
     else if (Api.Role == "Approver")
     {
-        <section class="metric-grid">
-            <article class="metric-card">
-                <span class="material-symbols-outlined">approval</span>
-                <span class="metric-label">Awaiting your decision</span>
-                <strong>@queue.Count</strong>
-            </article>
-        </section>
-        <a class="action-card" href="/approvals">
-            <span class="action-icon"><span class="material-symbols-outlined">verified</span></span>
-            <span><strong>Open approval queue</strong><small>Make the final decision on submissions recommended by a reviewer.</small></span>
-            <span class="material-symbols-outlined action-arrow">arrow_forward</span>
-        </a>
+        <section class="metric-grid"><article class="metric-card"><span class="material-symbols-outlined">approval</span><span class="metric-label">Awaiting your decision</span><strong>@queue.Count</strong></article></section>
+        <a class="action-card" href="/approvals"><span class="action-icon"><span class="material-symbols-outlined">verified</span></span><span><strong>Open approval queue</strong><small>Make the final decision on submissions recommended by a reviewer.</small></span><span class="material-symbols-outlined action-arrow">arrow_forward</span></a>
     }
     else if (Api.Role == "Administrator")
     {
@@ -99,16 +91,11 @@ else
                 <article class="metric-card"><span class="material-symbols-outlined">dataset</span><span class="metric-label">Total submissions</span><strong>@adminOverview.TotalSubmissions</strong></article>
                 <article class="metric-card"><span class="material-symbols-outlined">rate_review</span><span class="metric-label">Awaiting review</span><strong>@adminOverview.AwaitingReview</strong></article>
                 <article class="metric-card"><span class="material-symbols-outlined">approval</span><span class="metric-label">Awaiting approval</span><strong>@adminOverview.AwaitingApproval</strong></article>
-                <article class="metric-card"><span class="material-symbols-outlined">group</span><span class="metric-label">Active users</span><strong>@adminOverview.ActiveUsers</strong></article>
+                <article class="metric-card"><span class="material-symbols-outlined">group</span><span class="metric-label">Active user assignments</span><strong>@adminOverview.ActiveUsers</strong></article>
             </section>
         }
-        <a class="action-card" href="/admin">
-            <span class="action-icon"><span class="material-symbols-outlined">admin_panel_settings</span></span>
-            <span><strong>Open administration overview</strong><small>Monitor submission progress and role activity for your organisation.</small></span>
-            <span class="material-symbols-outlined action-arrow">arrow_forward</span>
-        </a>
+        <a class="action-card" href="/admin"><span class="action-icon"><span class="material-symbols-outlined">admin_panel_settings</span></span><span><strong>Open administration</strong><small>Monitor reporting activity and manage organisation access.</small></span><span class="material-symbols-outlined action-arrow">arrow_forward</span></a>
     }
-
     @if (!string.IsNullOrWhiteSpace(loadError))
     {
         <Toast Message="@loadError" Kind="warning" />
@@ -124,42 +111,31 @@ else
     protected override async Task OnInitializedAsync()
     {
         if (!Api.IsAuthenticated)
-        {
-            Navigation.NavigateTo("/login");
             return;
-        }
 
         if (Api.Role == "Provider")
         {
             var result = await Api.GetAsync<List<SubmissionListItemDto>>("/api/submissions/mine");
-            if (result.Success && result.Data is not null)
-                submissions = result.Data;
-            else
-                loadError = result.Message;
+            if (result.Success && result.Data is not null) submissions = result.Data;
+            else loadError = result.Message;
         }
         else if (Api.Role == "Reviewer")
         {
             var result = await Api.GetAsync<List<SubmissionListItemDto>>("/api/reviews/queue");
-            if (result.Success && result.Data is not null)
-                queue = result.Data;
-            else
-                loadError = result.Message;
+            if (result.Success && result.Data is not null) queue = result.Data;
+            else loadError = result.Message;
         }
         else if (Api.Role == "Approver")
         {
             var result = await Api.GetAsync<List<SubmissionListItemDto>>("/api/approvals/queue");
-            if (result.Success && result.Data is not null)
-                queue = result.Data;
-            else
-                loadError = result.Message;
+            if (result.Success && result.Data is not null) queue = result.Data;
+            else loadError = result.Message;
         }
         else if (Api.Role == "Administrator")
         {
             var result = await Api.GetAsync<AdminOverviewDto>("/api/admin/overview");
-            if (result.Success)
-                adminOverview = result.Data;
-            else
-                loadError = result.Message;
+            if (result.Success) adminOverview = result.Data;
+            else loadError = result.Message;
         }
     }
 }

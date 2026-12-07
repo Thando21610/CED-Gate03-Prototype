@@ -54,6 +54,14 @@ async function assertNoHorizontalOverflow(page, label) {
         assert.match(await page.locator(".page-heading h1").innerText(), /Welcome back/i,
           account.email + " did not reach its dashboard");
         assert.equal((await page.locator(".role-pill").innerText()).trim(), account.role);
+
+        // A full browser refresh must restore the protected session and the same role dashboard.
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.locator(".page-heading h1").waitFor({ timeout: 15000 });
+        assert.match(await page.locator(".page-heading h1").innerText(), /Welcome back/i,
+          account.email + " session was not restored after refresh");
+        assert.equal((await page.locator(".role-pill").innerText()).trim(), account.role);
+
         assert.equal(await page.locator(".ced-nav a[href='" + account.route + "']").count(), 1,
           account.role + " navigation link is missing");
 

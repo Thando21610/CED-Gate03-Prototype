@@ -189,3 +189,13 @@ h3 { color: var(--ced-ink); font-size: 15px; font-weight: 700; }
 .toast-success { border-color: #cce5d5; background: #eff9f2; color: #246342; }
 .toast-error { border-color: #f0d0d0; background: #fff3f2; color: #9b3939; }
 .toast-warning { border-color: #f0dfb9; background: #fff9ec; color: #7b5b1c; }
+
+
+.ced-modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 18px; background: rgba(10, 29, 41, .58); }
+.ced-modal { width: min(480px, 100%); padding: 25px; border: 1px solid var(--ced-line); border-radius: 16px; background: #fff; box-shadow: 0 24px 70px rgba(10, 29, 41, .25); }
+.ced-modal .modal-icon { display: inline-grid; place-items: center; width: 42px; height: 42px; margin-bottom: 12px; border-radius: 12px; background: #fff4df; color: #8b621d; font-size: 23px; }
+.ced-modal h2 { margin: 0 0 7px; }
+.ced-modal > p { margin: 0; color: var(--ced-muted); font-size: 12px; line-height: 1.6; }
+.ced-modal .field-group { margin: 18px 0; }
+.ced-modal .form-control { min-height: 110px; resize: vertical; }
+.ced-modal .modal-actions { justify-content: flex-end; }

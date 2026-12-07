@@ -173,6 +173,7 @@ app.MapGet("/health/ready", async (DbContext db, CancellationToken cancellationT
 
 app.MapAuthEndpoints();
 app.MapSubmissionEndpoints();
+app.MapAdminEndpoints();
 
 app.Run();
 

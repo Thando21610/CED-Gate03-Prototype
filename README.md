@@ -286,7 +286,7 @@ dotnet test CED.slnx --configuration Release
 
 GitHub Actions workflow: `.github/workflows/ci.yml`. It restores, builds and tests the solution on pushes to `main` and `feature/**`, and on pull requests to `main`.
 
-The API integration suite includes a Provider → Reviewer → Approver success journey and invalid-credential coverage. This is useful regression coverage, but it is not a substitute for a complete browser-driven end-to-end suite, cross-organisation authorization matrix, migration upgrade/rollback tests, security testing or UAT.
+The API integration suite includes a Provider → Reviewer → Approver success journey, invalid-credential coverage and a regression check that rejects zero-quantity energy records. This is useful regression coverage, but it is not a substitute for a complete browser-driven end-to-end suite, cross-organisation authorization matrix, migration upgrade/rollback tests, security testing or UAT.
 
 ## 11. Deployment guide
 

@@ -240,7 +240,7 @@ The web host reads `ApiBaseUrl` from `src/CED.Web/appsettings.json` (default `ht
 | GET | `/api/submissions/mine` | Provider |
 | POST | `/api/submissions/` | Provider |
 | GET | `/api/submissions/{id}/records` | Owning Provider |
-| PUT | `/api/submissions/{id}/records` | Owning Provider, correction requested |
+| PUT | `/api/submissions/{id}/records` | Owning Provider, saved draft or correction requested |
 | POST | `/api/submissions/{id}/submit` | Owning Provider |
 | GET | `/api/reviews/queue` | Reviewer / Administrator |
 | GET | `/api/reviews/{id}/records` | Reviewer / Administrator |
@@ -250,6 +250,10 @@ The web host reads `ApiBaseUrl` from `src/CED.Web/appsettings.json` (default `ht
 | GET | `/api/approvals/{id}/records` | Approver |
 | POST | `/api/approvals/{id}/decision` | Approver |
 | GET | `/api/admin/overview` | Administrator |
+| GET | `/api/admin/users` | Administrator, current organisation only |
+| POST | `/api/admin/users` | Administrator, creates account and current-organisation assignment |
+| PUT | `/api/admin/users/{userId}/role` | Administrator, current-organisation assignment |
+| PUT | `/api/admin/users/{userId}/status` | Administrator, current-organisation assignment |
 
 All workflow endpoints must enforce the organisation scope from the signed JWT. Refer to endpoint code and tests for the exact authorization behaviour.
 
@@ -295,7 +299,7 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for a step-by-step, environment-bas
 - SharePoint, Exchange, Power BI and Power Platform are not connected.
 - No Energy Balance builder, national indicator engine, Excel/PDF ETL migration, or production document repository is delivered.
 - No persisted Hangfire background processing or automated fail-over is delivered.
-- Administrator functionality is monitoring-only, not user/organisation provisioning.
+- Administrator capabilities in this POC are organisation-scoped user creation, role assignment changes, access activation/deactivation and reporting metrics. It does not provide a global user directory, organisation provisioning, password reset, or reference-data administration.
 - SQLite is the only configured persistence provider.
 - The POC restores the active JWT from ASP.NET Core ProtectedSessionStorage after a browser refresh and revalidates it through `/api/auth/me`. The server-side circuit remains in-memory; production still requires a managed Data Protection key ring, tested multi-instance session strategy and formal security review. Production requires an approved secure session strategy.
 - Demo users share a password; production requires individual identities and approved identity management.

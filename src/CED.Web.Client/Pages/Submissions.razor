@@ -1,6 +1,7 @@
 @page "/submissions"
 @inject CedApiClient Api
 @inject NavigationManager Navigation
+@inject Microsoft.JSInterop.IJSRuntime JS
 
 <PageTitle>My submissions | CED Central Energy Database</PageTitle>
 
@@ -312,6 +313,10 @@ else
 
     private async Task SubmitAsync(Guid id)
     {
+        var reference = submissions.FirstOrDefault(x => x.Id == id)?.Reference ?? "this submission";
+        if (!await JS.InvokeAsync<bool>("confirm", $"Submit {reference} for independent review? You will not be able to edit it unless a reviewer requests corrections."))
+            return;
+
         saving = true;
         var result = await Api.PostAsync($"/api/submissions/{id}/submit", new { });
         saving = false;

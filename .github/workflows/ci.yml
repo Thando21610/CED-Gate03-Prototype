@@ -1,0 +1,35 @@
+name: CED CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and test (.NET 10)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore CED.slnx
+
+      - name: Build
+        run: dotnet build CED.slnx --no-restore --configuration Release
+
+      - name: Test
+        run: dotnet test CED.slnx --no-build --configuration Release

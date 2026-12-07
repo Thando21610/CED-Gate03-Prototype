@@ -119,6 +119,8 @@ var enableDemoSeeding = app.Environment.IsDevelopment() ||
 if (enableDemoSeeding)
 {
     var demoPassword = builder.Configuration["CED_DEMO_PASSWORD"];
+    if (string.IsNullOrWhiteSpace(demoPassword) && app.Environment.IsEnvironment("Testing"))
+        demoPassword = "Demo@2026";
 
     if (string.IsNullOrWhiteSpace(demoPassword))
     {

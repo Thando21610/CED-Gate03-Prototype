@@ -1,7 +1,165 @@
-﻿@page "/"
+@page "/"
+@using CED.Web.Client.Services
+@inject CedApiClient Api
+@inject NavigationManager Navigation
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Dashboard | CED Central Energy Database</PageTitle>
 
-<h1>Hello, world!</h1>
+@if (!Api.IsAuthenticated)
+{
+    <div class="loading-state">
+        <span class="material-symbols-outlined">lock</span>
+        <p>Taking you to sign in…</p>
+    </div>
+}
+else
+{
+    <section class="page-heading">
+        <div>
+            <p class="eyebrow">CENTRAL ENERGY DATABASE</p>
+            <h1>Welcome back, @Api.DisplayName</h1>
+            <p class="muted">Your @Api.Role workspace for @Api.OrganisationCode.</p>
+        </div>
+        <span class="role-pill">@Api.Role</span>
+    </section>
 
-Welcome to your new app.
+    <section class="welcome-panel">
+        <div class="welcome-icon"><span class="material-symbols-outlined">energy_savings_leaf</span></div>
+        <div>
+            <h2>Energy reporting workspace</h2>
+            <p>Capture, review and approve energy information through one clear, auditable process.</p>
+        </div>
+    </section>
+
+    @if (Api.Role == "Provider")
+    {
+        <section class="metric-grid">
+            <article class="metric-card">
+                <span class="material-symbols-outlined">description</span>
+                <span class="metric-label">Your submissions</span>
+                <strong>@submissions.Count</strong>
+            </article>
+            <article class="metric-card">
+                <span class="material-symbols-outlined">edit_note</span>
+                <span class="metric-label">Drafts</span>
+                <strong>@submissions.Count(x => x.Status == "Draft" || x.Status == "CorrectionRequested")</strong>
+            </article>
+            <article class="metric-card">
+                <span class="material-symbols-outlined">hourglass_top</span>
+                <span class="metric-label">In review</span>
+                <strong>@submissions.Count(x => x.Status is "Submitted" or "Resubmitted" or "UnderReview" or "RecommendedForApproval")</strong>
+            </article>
+        </section>
+        <a class="action-card" href="/submissions">
+            <span class="action-icon"><span class="material-symbols-outlined">add_circle</span></span>
+            <span><strong>Manage energy submissions</strong><small>Create a reporting draft, add energy records and submit it for review.</small></span>
+            <span class="material-symbols-outlined action-arrow">arrow_forward</span>
+        </a>
+    }
+    else if (Api.Role == "Reviewer")
+    {
+        <section class="metric-grid">
+            <article class="metric-card">
+                <span class="material-symbols-outlined">fact_check</span>
+                <span class="metric-label">Waiting for review</span>
+                <strong>@queue.Count</strong>
+            </article>
+            <article class="metric-card">
+                <span class="material-symbols-outlined">task_alt</span>
+                <span class="metric-label">Assigned to you</span>
+                <strong>—</strong>
+            </article>
+        </section>
+        <a class="action-card" href="/reviews">
+            <span class="action-icon"><span class="material-symbols-outlined">rate_review</span></span>
+            <span><strong>Open review queue</strong><small>Check submitted energy data and request corrections or recommend approval.</small></span>
+            <span class="material-symbols-outlined action-arrow">arrow_forward</span>
+        </a>
+    }
+    else if (Api.Role == "Approver")
+    {
+        <section class="metric-grid">
+            <article class="metric-card">
+                <span class="material-symbols-outlined">approval</span>
+                <span class="metric-label">Awaiting your decision</span>
+                <strong>@queue.Count</strong>
+            </article>
+        </section>
+        <a class="action-card" href="/approvals">
+            <span class="action-icon"><span class="material-symbols-outlined">verified</span></span>
+            <span><strong>Open approval queue</strong><small>Make the final decision on submissions recommended by a reviewer.</small></span>
+            <span class="material-symbols-outlined action-arrow">arrow_forward</span>
+        </a>
+    }
+    else if (Api.Role == "Administrator")
+    {
+        @if (adminOverview is not null)
+        {
+            <section class="metric-grid">
+                <article class="metric-card"><span class="material-symbols-outlined">dataset</span><span class="metric-label">Total submissions</span><strong>@adminOverview.TotalSubmissions</strong></article>
+                <article class="metric-card"><span class="material-symbols-outlined">rate_review</span><span class="metric-label">Awaiting review</span><strong>@adminOverview.AwaitingReview</strong></article>
+                <article class="metric-card"><span class="material-symbols-outlined">approval</span><span class="metric-label">Awaiting approval</span><strong>@adminOverview.AwaitingApproval</strong></article>
+                <article class="metric-card"><span class="material-symbols-outlined">group</span><span class="metric-label">Active users</span><strong>@adminOverview.ActiveUsers</strong></article>
+            </section>
+        }
+        <a class="action-card" href="/admin">
+            <span class="action-icon"><span class="material-symbols-outlined">admin_panel_settings</span></span>
+            <span><strong>Open administration overview</strong><small>Monitor submission progress and role activity for your organisation.</small></span>
+            <span class="material-symbols-outlined action-arrow">arrow_forward</span>
+        </a>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(loadError))
+    {
+        <div class="alert alert-warning" role="status">@loadError</div>
+    }
+}
+
+@code {
+    private List<SubmissionListItemDto> submissions = [];
+    private List<SubmissionListItemDto> queue = [];
+    private AdminOverviewDto? adminOverview;
+    private string? loadError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Api.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        if (Api.Role == "Provider")
+        {
+            var result = await Api.GetAsync<List<SubmissionListItemDto>>("/api/submissions/mine");
+            if (result.Success && result.Data is not null)
+                submissions = result.Data;
+            else
+                loadError = result.Message;
+        }
+        else if (Api.Role == "Reviewer")
+        {
+            var result = await Api.GetAsync<List<SubmissionListItemDto>>("/api/reviews/queue");
+            if (result.Success && result.Data is not null)
+                queue = result.Data;
+            else
+                loadError = result.Message;
+        }
+        else if (Api.Role == "Approver")
+        {
+            var result = await Api.GetAsync<List<SubmissionListItemDto>>("/api/approvals/queue");
+            if (result.Success && result.Data is not null)
+                queue = result.Data;
+            else
+                loadError = result.Message;
+        }
+        else if (Api.Role == "Administrator")
+        {
+            var result = await Api.GetAsync<AdminOverviewDto>("/api/admin/overview");
+            if (result.Success)
+                adminOverview = result.Data;
+            else
+                loadError = result.Message;
+        }
+    }
+}

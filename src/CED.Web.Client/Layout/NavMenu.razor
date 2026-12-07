@@ -1,39 +1,87 @@
-﻿<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand" href="">CED.Web.Client</a>
-        <button title="Navigation menu" class="navbar-toggler" @onclick="ToggleNavMenu">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-    </div>
-</div>
+@implements IDisposable
+@inject CedApiClient Api
+@inject NavigationManager Navigation
 
-<div class="@NavMenuCssClass nav-scrollable" @onclick="ToggleNavMenu">
-    <nav class="nav flex-column">
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Home
+<aside class="ced-sidebar">
+    <a class="ced-brand" href="/">
+        <span class="brand-mark small"><span class="material-symbols-outlined">energy_savings_leaf</span></span>
+        <span><strong>CED</strong><small>Central Energy Database</small></span>
+    </a>
+
+    @if (Api.IsAuthenticated)
+    {
+        <div class="sidebar-section-label">WORKSPACE</div>
+        <nav class="ced-nav" aria-label="Main navigation">
+            <NavLink href="/" Match="NavLinkMatch.All" class="ced-nav-link">
+                <span class="material-symbols-outlined">space_dashboard</span><span>Overview</span>
             </NavLink>
+            @if (Api.Role == "Provider")
+            {
+                <NavLink href="/submissions" class="ced-nav-link">
+                    <span class="material-symbols-outlined">description</span><span>My submissions</span>
+                </NavLink>
+            }
+            @if (Api.Role == "Reviewer")
+            {
+                <NavLink href="/reviews" class="ced-nav-link">
+                    <span class="material-symbols-outlined">fact_check</span><span>Review queue</span>
+                </NavLink>
+            }
+            @if (Api.Role == "Approver")
+            {
+                <NavLink href="/approvals" class="ced-nav-link">
+                    <span class="material-symbols-outlined">verified</span><span>Approval queue</span>
+                </NavLink>
+            }
+            @if (Api.Role == "Administrator")
+            {
+                <NavLink href="/admin" class="ced-nav-link">
+                    <span class="material-symbols-outlined">admin_panel_settings</span><span>Administration</span>
+                </NavLink>
+            }
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="sidebar-user">
+                <span class="avatar-circle">@Initials</span>
+                <span class="sidebar-user-copy"><strong>@Api.DisplayName</strong><small>@Api.Role</small></span>
+            </div>
+            <button class="sidebar-logout" @onclick="Logout">
+                <span class="material-symbols-outlined">logout</span> Sign out
+            </button>
         </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="counter">
-                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Counter
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="weather">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Weather
-            </NavLink>
-        </div>
-    </nav>
-</div>
+    }
+    else
+    {
+        <div class="sidebar-section-label">GET STARTED</div>
+        <NavLink href="/login" class="ced-nav-link">
+            <span class="material-symbols-outlined">login</span><span>Sign in</span>
+        </NavLink>
+        <div class="sidebar-footer"><small>GreenBDG Africa · Gate 03 POC</small></div>
+    }
+</aside>
 
 @code {
-    private bool collapseNavMenu = true;
+    private string Initials => string.IsNullOrWhiteSpace(Api.DisplayName)
+        ? "U"
+        : string.Concat(Api.DisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Take(2).Select(x => char.ToUpperInvariant(x[0])));
 
-    private string? NavMenuCssClass => collapseNavMenu ? "collapse" : null;
-
-    private void ToggleNavMenu()
+    protected override void OnInitialized()
     {
-        collapseNavMenu = !collapseNavMenu;
+        Api.AuthenticationChanged += OnAuthenticationChanged;
+    }
+
+    private void OnAuthenticationChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void Logout()
+    {
+        Api.Logout();
+        Navigation.NavigateTo("/login");
+    }
+
+    public void Dispose()
+    {
+        Api.AuthenticationChanged -= OnAuthenticationChanged;
     }
 }

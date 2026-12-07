@@ -86,6 +86,46 @@ public sealed class SubmissionWorkflowTests(CedApiFactory factory)
     }
 
     [Fact]
+    public async Task RolePoliciesRestrictCrossWorkspaceApiAccess()
+    {
+        using var provider = factory.CreateClient();
+        await SignInAsync(provider, "provider@ced.demo");
+        Assert.Equal(HttpStatusCode.OK, (await provider.GetAsync("/api/submissions/mine")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await provider.GetAsync("/api/reviews/queue")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await provider.GetAsync("/api/approvals/queue")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await provider.GetAsync("/api/admin/overview")).StatusCode);
+
+        using var reviewer = factory.CreateClient();
+        await SignInAsync(reviewer, "reviewer@ced.demo");
+        Assert.Equal(HttpStatusCode.OK, (await reviewer.GetAsync("/api/reviews/queue")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.GetAsync("/api/submissions/mine")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.GetAsync("/api/approvals/queue")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.GetAsync("/api/admin/overview")).StatusCode);
+
+        using var approver = factory.CreateClient();
+        await SignInAsync(approver, "approver@ced.demo");
+        Assert.Equal(HttpStatusCode.OK, (await approver.GetAsync("/api/approvals/queue")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await approver.GetAsync("/api/submissions/mine")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await approver.GetAsync("/api/reviews/queue")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await approver.GetAsync("/api/admin/overview")).StatusCode);
+
+        using var administrator = factory.CreateClient();
+        await SignInAsync(administrator, "admin@ced.demo");
+        Assert.Equal(HttpStatusCode.OK, (await administrator.GetAsync("/api/admin/overview")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await administrator.GetAsync("/api/reviews/queue")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await administrator.GetAsync("/api/submissions/mine")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await administrator.GetAsync("/api/approvals/queue")).StatusCode);
+    }
+
+    [Fact]
+    public async Task ReadinessEndpointVerifiesDatabaseConnectivity()
+    {
+        using var client = factory.CreateClient();
+        var response = await client.GetAsync("/health/ready");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
     public async Task InvalidCredentialsAreRejected()
     {
         using var client = factory.CreateClient();

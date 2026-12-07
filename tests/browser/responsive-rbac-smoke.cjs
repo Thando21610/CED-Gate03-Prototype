@@ -76,14 +76,16 @@ async function assertNoHorizontalOverflow(page, label) {
           const row = page.locator(".data-table tbody tr").filter({ hasText: "Draft" }).first();
           await row.waitFor({ timeout: 15000 });
           assert.match(await row.innerText(), /Draft/);
-          completedSubmissionReference = await row.locator("td").first().innerText();
+          completedSubmissionReference = (await row.locator("td").first().innerText()).trim();
+          const submittedRow = page.locator(".data-table tbody tr").filter({ hasText: completedSubmissionReference }).first();
 
           page.once("dialog", dialog => dialog.accept());
-          await row.getByRole("button", { name: /^Submit$/ }).click();
-          await page.waitForFunction(() =>
-            document.querySelector(".data-table tbody tr")?.innerText().includes("Submitted"),
-            null, { timeout: 15000 });
-          assert.match(await row.innerText(), /Submitted/);
+          await submittedRow.getByRole("button", { name: /^Submit$/ }).click();
+          await page.waitForFunction(reference =>
+            [...document.querySelectorAll(".data-table tbody tr")].some(row =>
+              row.innerText.includes(reference) && row.innerText.includes("Submitted")),
+            completedSubmissionReference, { timeout: 15000 });
+          assert.match(await submittedRow.innerText(), /Submitted/);
         }
 
         if (account.role === "Reviewer") {

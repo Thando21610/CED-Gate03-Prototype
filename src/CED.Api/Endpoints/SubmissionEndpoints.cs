@@ -25,6 +25,7 @@ public static class SubmissionEndpoints
             .RequireAuthorization("ReviewTeam");
 
         reviews.MapGet("/queue", GetReviewQueueAsync);
+        reviews.MapGet("/{submissionId:guid}/records", GetReviewRecordsAsync);
         reviews.MapPost("/{submissionId:guid}/start", StartReviewAsync);
         reviews.MapPost("/{submissionId:guid}/decision", ReviewDecisionAsync);
 
@@ -33,6 +34,7 @@ public static class SubmissionEndpoints
             .RequireAuthorization("ApproverOnly");
 
         approvals.MapGet("/queue", GetApprovalQueueAsync);
+        approvals.MapGet("/{submissionId:guid}/records", GetApprovalRecordsAsync);
         approvals.MapPost("/{submissionId:guid}/decision", ApprovalDecisionAsync);
 
         endpoints.MapGet("/api/reference-data", GetReferenceDataAsync)
@@ -242,8 +244,10 @@ public static class SubmissionEndpoints
         var items = await db.Set<EnergySubmission>()
             .Where(x => x.OrganisationId == organisationId &&
                         x.SubmittedByUserId != reviewerId &&
-                        (x.Status == SubmissionStatus.Submitted ||
-                         x.Status == SubmissionStatus.Resubmitted))
+                        ((x.Status == SubmissionStatus.Submitted ||
+                          x.Status == SubmissionStatus.Resubmitted) ||
+                         (x.Status == SubmissionStatus.UnderReview &&
+                          x.ReviewedByUserId == reviewerId)))
             .OrderBy(x => x.SubmittedAtUtc)
             .Select(x => new SubmissionListItem(
                 x.Id,
@@ -255,6 +259,53 @@ public static class SubmissionEndpoints
             .ToListAsync(cancellationToken);
 
         return Results.Ok(items);
+    }
+
+    private static Task<IResult> GetReviewRecordsAsync(
+        Guid submissionId,
+        HttpContext context,
+        DbContext db,
+        CancellationToken cancellationToken) =>
+        GetRecordsAsync(submissionId, context, db, cancellationToken);
+
+    private static Task<IResult> GetApprovalRecordsAsync(
+        Guid submissionId,
+        HttpContext context,
+        DbContext db,
+        CancellationToken cancellationToken) =>
+        GetRecordsAsync(submissionId, context, db, cancellationToken);
+
+    private static async Task<IResult> GetRecordsAsync(
+        Guid submissionId,
+        HttpContext context,
+        DbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(context.User.FindFirstValue("organisation_id"), out var organisationId))
+            return Results.Unauthorized();
+
+        var exists = await db.Set<EnergySubmission>()
+            .AnyAsync(x => x.Id == submissionId && x.OrganisationId == organisationId, cancellationToken);
+
+        if (!exists)
+            return Results.NotFound();
+
+        var records = await db.Set<EnergyRecord>()
+            .Where(x => x.SubmissionId == submissionId)
+            .Join(
+                db.Set<EnergyCommodity>(),
+                record => record.CommodityId,
+                commodity => commodity.Id,
+                (record, commodity) => new EnergyRecordDetails(
+                    commodity.Name,
+                    record.FlowType.ToString(),
+                    record.Quantity,
+                    record.Unit,
+                    record.EnergyTerajoules,
+                    record.UsedIllustrativeFactor))
+            .ToListAsync(cancellationToken);
+
+        return Results.Ok(records);
     }
 
     private static async Task<IResult> StartReviewAsync(
@@ -527,7 +578,7 @@ public sealed record ReviewRequest(string Decision, string Comments);
 
 public sealed record ApprovalRequest(string Decision);
 
-public sealed record SubmissionListItem(
+public sealed record EnergyRecordDetails(\n    string Commodity,\n    string FlowType,\n    decimal Quantity,\n    string Unit,\n    decimal EnergyTerajoules,\n    bool UsedIllustrativeFactor);\n\npublic sealed record SubmissionListItem(
     Guid Id,
     string Reference,
     string Status,

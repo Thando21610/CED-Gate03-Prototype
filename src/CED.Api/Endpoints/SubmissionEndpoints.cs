@@ -66,7 +66,6 @@ public static class SubmissionEndpoints
                 on submission.ReportingPeriodId equals period.Id
             where submission.OrganisationId == organisationId &&
                   submission.SubmittedByUserId == userId
-            orderby submission.CreatedAtUtc descending
             select new SubmissionListItem(
                 submission.Id,
                 submission.ReportingPeriodId,
@@ -77,7 +76,7 @@ public static class SubmissionEndpoints
                 db.Set<EnergyRecord>().Count(record => record.SubmissionId == submission.Id)))
             .ToListAsync(cancellationToken);
 
-        return Results.Ok(items);
+        return Results.Ok(items.OrderByDescending(x => x.SubmittedAtUtc ?? DateTimeOffset.MinValue));
     }
 
     private static async Task<IResult> CreateAsync(
@@ -259,7 +258,6 @@ public static class SubmissionEndpoints
                     submission.Status == SubmissionStatus.Resubmitted) ||
                    (submission.Status == SubmissionStatus.UnderReview &&
                     submission.ReviewedByUserId == reviewerId))
-            orderby submission.SubmittedAtUtc
             select new SubmissionListItem(
                 submission.Id,
                 submission.ReportingPeriodId,
@@ -270,7 +268,7 @@ public static class SubmissionEndpoints
                 db.Set<EnergyRecord>().Count(record => record.SubmissionId == submission.Id)))
             .ToListAsync(cancellationToken);
 
-        return Results.Ok(items);
+        return Results.Ok(items.OrderBy(x => x.SubmittedAtUtc));
     }
 
     private static async Task<IResult> GetProviderRecordsAsync(
@@ -578,7 +576,7 @@ public static class SubmissionEndpoints
                 db.Set<EnergyRecord>().Count(record => record.SubmissionId == submission.Id)))
             .ToListAsync(cancellationToken);
 
-        return Results.Ok(items);
+        return Results.Ok(items.OrderBy(x => x.SubmittedAtUtc));
     }
 
     private static async Task<IResult> ApprovalDecisionAsync(

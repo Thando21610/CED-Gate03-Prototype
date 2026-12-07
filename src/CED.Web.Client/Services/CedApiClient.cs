@@ -1,0 +1,191 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+
+namespace CED.Web.Client.Services;
+
+public sealed class CedApiClient(HttpClient httpClient)
+{
+    private string? _accessToken;
+
+    public string? DisplayName { get; private set; }
+    public string? Email { get; private set; }
+    public string? Role { get; private set; }
+    public string? OrganisationCode { get; private set; }
+    public bool IsAuthenticated => !string.IsNullOrWhiteSpace(_accessToken);
+
+    public event Action? AuthenticationChanged;
+
+    public async Task<ApiResult<bool>> LoginAsync(
+        string email,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var response = await httpClient.PostAsJsonAsync(
+                "api/auth/login",
+                new { Email = email, Password = password },
+                cancellationToken);
+
+            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                return ApiResult<bool>.Fail("Email or password is incorrect.");
+
+            if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
+                return ApiResult<bool>.Fail("Your account does not have active organisation access.");
+
+            if (!response.IsSuccessStatusCode)
+                return ApiResult<bool>.Fail(GetFriendlyMessage(response.StatusCode));
+
+            var login = await response.Content.ReadFromJsonAsync<LoginResponseDto>(
+                cancellationToken: cancellationToken);
+
+            if (login is null || string.IsNullOrWhiteSpace(login.AccessToken))
+                return ApiResult<bool>.Fail("The sign-in response was incomplete. Please try again.");
+
+            _accessToken = login.AccessToken;
+            DisplayName = login.DisplayName;
+            Email = login.Email;
+            Role = login.Role;
+            OrganisationCode = login.OrganisationCode;
+            httpClient.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue("Bearer", _accessToken);
+
+            AuthenticationChanged?.Invoke();
+            return ApiResult<bool>.Ok(true, "Signed in successfully.");
+        }
+        catch (HttpRequestException)
+        {
+            return ApiResult<bool>.Fail("The CED service is unavailable. Please try again shortly.");
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return ApiResult<bool>.Fail("The CED service took too long to respond. Please try again.");
+        }
+    }
+
+    public void Logout()
+    {
+        _accessToken = null;
+        DisplayName = null;
+        Email = null;
+        Role = null;
+        OrganisationCode = null;
+        httpClient.DefaultRequestHeaders.Authorization = null;
+        AuthenticationChanged?.Invoke();
+    }
+
+    public async Task<ApiResult<T>> GetAsync<T>(
+        string path,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var response = await httpClient.GetAsync(path, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                    Logout();
+
+                return ApiResult<T>.Fail(GetFriendlyMessage(response.StatusCode));
+            }
+
+            var data = await response.Content.ReadFromJsonAsync<T>(
+                cancellationToken: cancellationToken);
+
+            return data is null
+                ? ApiResult<T>.Fail("The service returned no data.")
+                : ApiResult<T>.Ok(data, "Loaded successfully.");
+        }
+        catch (HttpRequestException)
+        {
+            return ApiResult<T>.Fail("The CED service is unavailable. Please try again shortly.");
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return ApiResult<T>.Fail("The CED service took too long to respond. Please try again.");
+        }
+    }
+
+    public async Task<ApiResult<bool>> PostAsync<TRequest>(
+        string path,
+        TRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var response = await httpClient.PostAsJsonAsync(path, request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                    Logout();
+
+                return ApiResult<bool>.Fail(GetFriendlyMessage(response.StatusCode));
+            }
+
+            return ApiResult<bool>.Ok(true, "Your changes have been saved.");
+        }
+        catch (HttpRequestException)
+        {
+            return ApiResult<bool>.Fail("The CED service is unavailable. Please try again shortly.");
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return ApiResult<bool>.Fail("The CED service took too long to respond. Please try again.");
+        }
+    }
+
+    private static string GetFriendlyMessage(System.Net.HttpStatusCode statusCode) =>
+        statusCode switch
+        {
+            System.Net.HttpStatusCode.BadRequest =>
+                "Some information needs attention. Check the fields and try again.",
+            System.Net.HttpStatusCode.Forbidden =>
+                "You do not have permission to complete this action.",
+            System.Net.HttpStatusCode.NotFound =>
+                "This item is no longer available. Refresh the page and try again.",
+            System.Net.HttpStatusCode.Conflict =>
+                "This item has changed or is not in the expected status. Refresh and try again.",
+            (System.Net.HttpStatusCode)429 =>
+                "Too many attempts were made. Please wait before trying again.",
+            _ => "We could not complete that request. Please try again."
+        };
+}
+
+public sealed record ApiResult<T>(bool Success, T? Data, string Message)
+{
+    public static ApiResult<T> Ok(T data, string message) => new(true, data, message);
+    public static ApiResult<T> Fail(string message) => new(false, default, message);
+}
+
+public sealed record LoginResponseDto(
+    string AccessToken,
+    DateTimeOffset ExpiresAtUtc,
+    Guid UserId,
+    string Email,
+    string DisplayName,
+    string Role,
+    Guid OrganisationId,
+    string OrganisationCode,
+    string OrganisationName);
+
+public sealed record SubmissionListItemDto(
+    Guid Id,
+    string Reference,
+    string Status,
+    int ReportingYear,
+    DateTimeOffset? SubmittedAtUtc,
+    int RecordCount);
+
+public sealed record CreateSubmissionRequestDto(
+    Guid ReportingPeriodId,
+    IReadOnlyList<EnergyRecordInputDto> Records);
+
+public sealed record EnergyRecordInputDto(
+    Guid CommodityId,
+    string FlowType,
+    decimal Quantity,
+    string Unit);
+
+public sealed record ReviewRequestDto(string Decision, string Comments);
+
+public sealed record ApprovalRequestDto(string Decision);

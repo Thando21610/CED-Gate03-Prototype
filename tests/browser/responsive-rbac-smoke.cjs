@@ -156,6 +156,7 @@ async function assertNoHorizontalOverflow(page, label) {
         await page.locator("button.sidebar-logout").click();
         await page.waitForURL(baseUrl + "/login", { timeout: 10000 });
         await page.reload({ waitUntil: "domcontentloaded" });
+        await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
         await page.locator(".ced-landing-hero h1").waitFor({ timeout: 10000 });
         assert.equal(await page.locator(".page-heading h1").count(), 0,
           account.role + " session remained active after sign-out and reload");

@@ -2,7 +2,7 @@
 
 **Status:** controlled POC deployment guidance only. This is not production approval.
 
-This runbook deliberately follows the repeatable GitHub-driven approach used for ShopPulse—source control, CI validation, environment variables/secrets, build artefacts, host configuration, health checks and post-deploy smoke tests—while respecting CED's different runtime architecture.
+We will follow the repeatable GitHub-driven approach we used for ShopPulse—source control, PR checks, protected secrets, versioned build artefacts, host configuration, health checks and post-deployment smoke tests—while respecting CED's different runtime architecture.
 
 ## 1. Choose the correct hosting model
 
@@ -18,7 +18,11 @@ The tender proposal identifies DEE-hosted Microsoft infrastructure (Windows Serv
 
 **Do not point multiple API instances at a local SQLite file.** Do not expose the SQLite file over a network share. SQL Server support must be implemented and regression-tested before production hosting.
 
-## 2. ShopPulse-style release flow
+## 2. GitHub branch and pull-request validation
+
+We will work on short-lived feature branches and open pull requests into `main`. Each PR must show a clean diff, a successful Release build, passing automated tests and passing browser acceptance checks before review and merge. We will not merge a failing workflow or deploy directly from an unreviewed branch. The GitHub Actions workflow is `.github/workflows/ci.yml`.
+
+## 3. ShopPulse-style release flow
 
 ```mermaid
 flowchart TD
@@ -37,9 +41,9 @@ flowchart TD
     K -- Yes --> M["Record release and approval"]
 ```
 
-The current GitHub Actions workflow validates code but does not publish or deploy artefacts. Add a protected deployment workflow only after a target host, environment owners, credentials, approval gates and rollback process are agreed.
+Our GitHub Actions workflow restores, builds and tests the .NET solution, then runs Playwright browser smoke scenarios against the API and Web host at phone, tablet and desktop sizes. It checks the four demo roles, session restoration, role navigation, core provider/reviewer/approver workflow and sign-out. It does not yet publish or deploy artefacts. We will add a protected deployment workflow only after the target host, environment owners, credentials, approval gates and rollback process are agreed.
 
-## 3. Hosting prerequisites for a controlled Windows/IIS demonstration
+## 4. Hosting prerequisites for a controlled Windows/IIS demonstration
 
 - Windows Server / Windows VM supported by the selected .NET 10 hosting runtime.
 - IIS with the matching ASP.NET Core Hosting Bundle installed.
@@ -52,7 +56,7 @@ The current GitHub Actions workflow validates code but does not publish or deplo
 
 The Web host reads `ApiBaseUrl`; configure it to the API's HTTPS base address. The API reads its database connection from `ConnectionStrings:DefaultConnection`, but the current infrastructure implementation always calls `UseSqlite`. A SQL Server connection string alone will **not** switch the provider.
 
-## 4. Required configuration
+## 5. Required configuration
 
 Never commit these values to Git:
 
@@ -66,13 +70,13 @@ Never commit these values to Git:
 | `CED_ENABLE_DEMO_SEEDING` | Opt-in seeding flag for an isolated Staging demo only |
 | `ASPNETCORE_ENVIRONMENT` | `Staging` for the isolated Railway POC; `Production` only after release gates; never expose Development publicly |
 
-Use IIS application-pool environment variables, protected configuration or an approved secret manager. Do not place secrets in appsettings committed to source control, deployment logs or screenshots.
+We will use IIS application-pool environment variables, protected configuration or an approved secret manager. We will never place secrets in appsettings committed to source control, deployment logs or screenshots.
 
 ### Important startup behaviour
 
 The API applies migrations and seeds automatically in `Development`. For a controlled, isolated Railway POC only, it also supports opt-in seeding when `ASPNETCORE_ENVIRONMENT=Staging` and `CED_ENABLE_DEMO_SEEDING=true`. The flag is ignored in `Production`. Set `CED_DEMO_PASSWORD=Demo@2026` to align the four seeded role accounts. Never enable demo seeding for production or a database containing real information.
 
-## 5. Build and publish
+## 6. Release builds and publish artefacts
 
 Run from the repository root after a clean checkout and successful CI:
 
@@ -83,9 +87,9 @@ dotnet publish src/CED.Api/CED.Api.csproj --configuration Release --output ./art
 dotnet publish src/CED.Web/CED.Web.csproj --configuration Release --output ./artifacts/web
 ```
 
-Archive the two publish directories as versioned artefacts and record the source commit SHA. Do not deploy from an unreviewed working tree.
+We will archive the two publish directories as versioned artefacts, attach checksums where our release process requires them, and record the source commit SHA. We will not deploy from an unreviewed working tree.
 
-## 6. IIS deployment outline
+## 7. IIS setup and application configuration
 
 1. Install IIS and the .NET 10 ASP.NET Core Hosting Bundle; verify the runtime is supported by the server.
 2. Create separate deployment directories and application pools for API and Web.
@@ -100,7 +104,7 @@ Archive the two publish directories as versioned artefacts and record the source
 
 This outline must be validated on the actual DEE/IIS baseline before it becomes an operational procedure. IIS URL/path-base, application-pool identity, hosting bundle, TLS, firewall and logging settings are environment-specific.
 
-## 7. Database release procedure
+## 8. Database migration and backup
 
 For the current SQLite POC:
 
@@ -118,7 +122,7 @@ dotnet ef database update --project src/CED.Infrastructure/CED.Infrastructure.cs
 
 Before SQL Server production use, implement a provider-selection abstraction, SQL Server packages and provider-specific migration strategy; verify indexes, constraints, date/time handling, transactions, concurrency and migration rollback/forward recovery. Do not run SQLite migrations against SQL Server.
 
-## 8. Post-deployment smoke and regression checks
+## 9. Post-deployment smoke tests
 
 - [ ] Web host loads over HTTPS and static theme/icon assets render.
 - [ ] API `/health` liveness endpoint responds.
@@ -134,7 +138,7 @@ Before SQL Server production use, implement a provider-selection abstraction, SQ
 - [ ] No exception detail, signing key, password or database path appears in browser responses or public logs.
 - [ ] Backup and restore procedure has been exercised.
 
-## 9. Rollback
+## 10. Rollback procedures
 
 1. Stop or drain traffic from the affected application.
 2. Restore the previous Web and API publish artefacts as a matched release pair.
@@ -143,7 +147,7 @@ Before SQL Server production use, implement a provider-selection abstraction, SQ
 5. Restore the last verified database backup only when required and with an approved data-loss decision.
 6. Re-run smoke tests and record the incident, release SHA and recovery outcome.
 
-## 10. Controlled Railway + Cloudflare POC deployment
+## 11. Controlled Railway + Cloudflare POC deployment
 
 The current .NET architecture can be hosted as two Railway services from this repository: one for the Interactive Server Web host and one for the API. Use a Railway persistent volume for the API's SQLite file and keep the API to **one replica**. Do not use Cloudflare Pages as the host for the current Interactive Server app; Pages is for static assets/sites or a future separately re-architected WebAssembly frontend.
 
@@ -181,7 +185,7 @@ Sign in separately as `provider@ced.demo`, `reviewer@ced.demo`, `approver@ced.de
 - Cloudflare is the DNS/edge layer; Railway runs both .NET processes. Cloudflare Pages is not the runtime for this Interactive Server application.
 - The repository's Dockerfiles are build/deploy packaging only. Run browser, security, backup/restore and workflow acceptance tests before sharing the test URL.
 
-## 11. Production gates still outstanding
+## 12. Production gates still outstanding
 
 - SQL Server provider and migrations.
 - Entra ID SSO and individual identities; remove shared demo password.

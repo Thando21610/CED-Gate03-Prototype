@@ -11,6 +11,13 @@ const accounts = [
   { role: "Administrator", email: "admin@ced.demo", route: "/admin", heading: "Administration" }
 ];
 
+const forbiddenRoutes = {
+  Provider: "/reviews",
+  Reviewer: "/approvals",
+  Approver: "/reviews",
+  Administrator: "/submissions"
+};
+
 const viewports = [
   { name: "phone", width: 390, height: 844 },
   { name: "tablet", width: 768, height: 1024 },
@@ -140,8 +147,18 @@ async function assertNoHorizontalOverflow(page, label) {
         await assertNoHorizontalOverflow(page, viewport.name + " " + account.role);
         assert.deepEqual(pageErrors, [], "Browser runtime errors for " + account.role + " at " + viewport.name);
 
+        // Direct URL entry must not expose another role's workspace.
+        await page.goto(baseUrl + forbiddenRoutes[account.role], { waitUntil: "domcontentloaded" });
+        await page.waitForURL(baseUrl + "/", { timeout: 10000 });
+        assert.equal((await page.locator(".role-pill").innerText()).trim(), account.role,
+          account.role + " could enter a different role's workspace by URL");
+
         await page.locator("button.sidebar-logout").click();
         await page.waitForURL(baseUrl + "/login", { timeout: 10000 });
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.locator(".ced-landing-hero h1").waitFor({ timeout: 10000 });
+        assert.equal(await page.locator(".page-heading h1").count(), 0,
+          account.role + " session remained active after sign-out and reload");
         passed++;
         console.log("PASS " + viewport.name + " / " + account.role + " dashboard, workflow, RBAC navigation, responsive layout and sign-out");
         await context.close();

@@ -102,7 +102,9 @@ app.UseExceptionHandler(errorApp =>
         {
             title = "An unexpected error occurred.",
             status = StatusCodes.Status500InternalServerError,
-            detail = "The request could not be completed. Please try again or contact support.",
+            detail = app.Environment.IsEnvironment("Testing") && exception is not null
+                ? exception.ToString()
+                : "The request could not be completed. Please try again or contact support.",
             traceId = context.TraceIdentifier
         });
     });

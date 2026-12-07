@@ -66,8 +66,9 @@ async function assertNoHorizontalOverflow(page, label) {
           account.role + " navigation link is missing");
 
         await page.locator(".ced-nav a[href='" + account.route + "']").click();
-        await page.locator(".page-heading h1").waitFor();
-        assert.equal((await page.locator(".page-heading h1").innerText()).trim(), account.heading);
+        const roleHeading = page.locator(".page-heading h1").filter({ hasText: account.heading });
+        await roleHeading.waitFor({ timeout: 10000 });
+        assert.equal((await roleHeading.innerText()).trim(), account.heading);
 
         if (account.role === "Provider") {
           await page.locator("#period").waitFor();

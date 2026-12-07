@@ -1,0 +1,525 @@
+using System.Security.Claims;
+using CED.Domain.Entities;
+using CED.Domain.Enums;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace CED.Api.Endpoints;
+
+public static class SubmissionEndpoints
+{
+    public static IEndpointRouteBuilder MapSubmissionEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var submissions = endpoints.MapGroup("/api/submissions")
+            .WithTags("Energy submissions");
+
+        submissions.MapGet("/mine", GetMineAsync)
+            .RequireAuthorization("ProviderOnly");
+        submissions.MapPost("/", CreateAsync)
+            .RequireAuthorization("ProviderOnly");
+        submissions.MapPost("/{submissionId:guid}/submit", SubmitAsync)
+            .RequireAuthorization("ProviderOnly");
+
+        var reviews = endpoints.MapGroup("/api/reviews")
+            .WithTags("Reviews")
+            .RequireAuthorization("ReviewTeam");
+
+        reviews.MapGet("/queue", GetReviewQueueAsync);
+        reviews.MapPost("/{submissionId:guid}/start", StartReviewAsync);
+        reviews.MapPost("/{submissionId:guid}/decision", ReviewDecisionAsync);
+
+        var approvals = endpoints.MapGroup("/api/approvals")
+            .WithTags("Approvals")
+            .RequireAuthorization("ApproverOnly");
+
+        approvals.MapGet("/queue", GetApprovalQueueAsync);
+        approvals.MapPost("/{submissionId:guid}/decision", ApprovalDecisionAsync);
+
+        endpoints.MapGet("/api/admin/overview", GetAdminOverviewAsync)
+            .WithTags("Administration")
+            .RequireAuthorization("AdministratorOnly");
+
+        return endpoints;
+    }
+
+    private static async Task<IResult> GetMineAsync(
+        HttpContext context,
+        DbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetScope(context.User, out var userId, out var organisationId))
+            return Results.Unauthorized();
+
+        var items = await db.Set<EnergySubmission>()
+            .Where(x => x.OrganisationId == organisationId &&
+                        x.SubmittedByUserId == userId)
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .Select(x => new SubmissionListItem(
+                x.Id,
+                x.SubmissionReference,
+                x.Status.ToString(),
+                x.ReportingPeriod.Year,
+                x.SubmittedAtUtc,
+                db.Set<EnergyRecord>().Count(record => record.SubmissionId == x.Id)))
+            .ToListAsync(cancellationToken);
+
+        return Results.Ok(items);
+    }
+
+    private static async Task<IResult> CreateAsync(
+        CreateSubmissionRequest request,
+        HttpContext context,
+        DbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetScope(context.User, out var userId, out var organisationId))
+            return Results.Unauthorized();
+
+        var errors = new Dictionary<string, string[]>();
+
+        if (request.ReportingPeriodId == Guid.Empty)
+            errors["reportingPeriodId"] = ["Choose a reporting period."];
+
+        if (request.Records is null || request.Records.Count == 0)
+            errors["records"] = ["Add at least one energy record."];
+
+        if (request.Records is { Count: > 100 })
+            errors["records"] = ["A submission can contain up to 100 energy records."];
+
+        if (!string.IsNullOrWhiteSpace(request.Notes) && request.Notes.Length > 2000)
+            errors["notes"] = ["Notes must be 2,000 characters or fewer."];
+
+        if (errors.Count > 0)
+            return Results.ValidationProblem(errors);
+
+        var period = await db.Set<ReportingPeriod>()
+            .SingleOrDefaultAsync(
+                x => x.Id == request.ReportingPeriodId && x.IsOpen,
+                cancellationToken);
+
+        if (period is null)
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["reportingPeriodId"] = ["The selected reporting period is unavailable or closed."]
+            });
+
+        var validatedRecords = new List<EnergyRecord>();
+        foreach (var input in request.Records!)
+        {
+            if (input.CommodityId == Guid.Empty ||
+                string.IsNullOrWhiteSpace(input.Unit) ||
+                input.Quantity < 0 ||
+                !Enum.TryParse<EnergyFlowType>(input.FlowType, true, out var flowType) ||
+                !Enum.IsDefined(flowType))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["records"] = ["Check each energy record's commodity, flow type, quantity and unit."]
+                });
+            }
+
+            var commodity = await db.Set<EnergyCommodity>()
+                .SingleOrDefaultAsync(
+                    x => x.Id == input.CommodityId && x.IsActive,
+                    cancellationToken);
+
+            if (commodity is null)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["records"] = ["One of the selected energy commodities is unavailable."]
+                });
+            }
+
+            var unit = input.Unit.Trim();
+            var factor = await db.Set<ConversionFactor>()
+                .Where(x => x.CommodityId == commodity.Id &&
+                            x.FromUnit == unit &&
+                            x.EffectiveFrom <= period.EndDate &&
+                            (!x.EffectiveTo.HasValue || x.EffectiveTo >= period.StartDate))
+                .OrderByDescending(x => x.EffectiveFrom)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (factor is null)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["records"] = [$"No approved conversion factor is configured for {commodity.Name} ({unit}) in this reporting period."]
+                });
+            }
+
+            validatedRecords.Add(new EnergyRecord(
+                Guid.Empty,
+                commodity.Id,
+                flowType,
+                input.Quantity,
+                unit,
+                factor));
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var reference = $"CED-{period.Year}-{Guid.NewGuid():N}";
+        var submission = new EnergySubmission(
+            reference,
+            organisationId,
+            period.Id,
+            userId);
+
+        db.Set<EnergySubmission>().Add(submission);
+
+        foreach (var record in validatedRecords)
+        {
+            db.Set<EnergyRecord>().Add(new EnergyRecord(
+                submission.Id,
+                record.CommodityId,
+                record.FlowType,
+                record.Quantity,
+                record.Unit,
+                await db.Set<ConversionFactor>().SingleAsync(
+                    x => x.Id == record.ConversionFactorId,
+                    cancellationToken)));
+        }
+
+        db.Set<AuditEvent>().Add(new AuditEvent(
+            userId.ToString(),
+            "SubmissionDraftCreated",
+            nameof(EnergySubmission),
+            submission.Id,
+            now,
+            correlationId: context.TraceIdentifier));
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Results.Created(
+            $"/api/submissions/{submission.Id}",
+            new { submission.Id, submission.SubmissionReference, status = submission.Status.ToString() });
+    }
+
+    private static async Task<IResult> SubmitAsync(
+        Guid submissionId,
+        HttpContext context,
+        DbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetScope(context.User, out var userId, out var organisationId))
+            return Results.Unauthorized();
+
+        var submission = await db.Set<EnergySubmission>()
+            .SingleOrDefaultAsync(
+                x => x.Id == submissionId &&
+                     x.OrganisationId == organisationId &&
+                     x.SubmittedByUserId == userId,
+                cancellationToken);
+
+        if (submission is null)
+            return Results.NotFound();
+
+        if (!await db.Set<EnergyRecord>()
+            .AnyAsync(x => x.SubmissionId == submissionId, cancellationToken))
+        {
+            return Results.Conflict(new { message = "Add at least one energy record before submitting." });
+        }
+
+        if (submission.Status is not SubmissionStatus.Draft and not SubmissionStatus.CorrectionRequested)
+            return Results.Conflict(new { message = "This submission is not ready to be submitted." });
+
+        var now = DateTimeOffset.UtcNow;
+        submission.Submit(now);
+        db.Set<AuditEvent>().Add(new AuditEvent(
+            userId.ToString(),
+            "SubmissionSubmitted",
+            nameof(EnergySubmission),
+            submission.Id,
+            now,
+            correlationId: context.TraceIdentifier));
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Results.Ok(new { submission.Id, status = submission.Status.ToString(), submission.SubmittedAtUtc });
+    }
+
+    private static async Task<IResult> GetReviewQueueAsync(
+        HttpContext context,
+        DbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetScope(context.User, out var reviewerId, out var organisationId))
+            return Results.Unauthorized();
+
+        var items = await db.Set<EnergySubmission>()
+            .Where(x => x.OrganisationId == organisationId &&
+                        x.SubmittedByUserId != reviewerId &&
+                        (x.Status == SubmissionStatus.Submitted ||
+                         x.Status == SubmissionStatus.Resubmitted))
+            .OrderBy(x => x.SubmittedAtUtc)
+            .Select(x => new SubmissionListItem(
+                x.Id,
+                x.SubmissionReference,
+                x.Status.ToString(),
+                x.ReportingPeriod.Year,
+                x.SubmittedAtUtc,
+                db.Set<EnergyRecord>().Count(record => record.SubmissionId == x.Id)))
+            .ToListAsync(cancellationToken);
+
+        return Results.Ok(items);
+    }
+
+    private static async Task<IResult> StartReviewAsync(
+        Guid submissionId,
+        HttpContext context,
+        DbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetScope(context.User, out var reviewerId, out var organisationId))
+            return Results.Unauthorized();
+
+        var submission = await db.Set<EnergySubmission>()
+            .SingleOrDefaultAsync(
+                x => x.Id == submissionId && x.OrganisationId == organisationId,
+                cancellationToken);
+
+        if (submission is null)
+            return Results.NotFound();
+
+        if (submission.SubmittedByUserId == reviewerId)
+            return Results.Forbid();
+
+        if (submission.Status is not SubmissionStatus.Submitted and not SubmissionStatus.Resubmitted)
+            return Results.Conflict(new { message = "This submission is no longer waiting for review." });
+
+        var now = DateTimeOffset.UtcNow;
+        submission.StartReview(reviewerId, now);
+        db.Set<AuditEvent>().Add(new AuditEvent(
+            reviewerId.ToString(),
+            "ReviewStarted",
+            nameof(EnergySubmission),
+            submission.Id,
+            now,
+            correlationId: context.TraceIdentifier));
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Results.Ok(new { submission.Id, status = submission.Status.ToString() });
+    }
+
+    private static async Task<IResult> ReviewDecisionAsync(
+        Guid submissionId,
+        ReviewRequest request,
+        HttpContext context,
+        DbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetScope(context.User, out var reviewerId, out var organisationId))
+            return Results.Unauthorized();
+
+        if (string.IsNullOrWhiteSpace(request.Comments) || request.Comments.Length > 4000)
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["comments"] = ["Enter review comments (up to 4,000 characters)."]
+            });
+
+        var submission = await db.Set<EnergySubmission>()
+            .SingleOrDefaultAsync(
+                x => x.Id == submissionId &&
+                     x.OrganisationId == organisationId &&
+                     x.ReviewedByUserId == reviewerId,
+                cancellationToken);
+
+        if (submission is null)
+            return Results.NotFound();
+
+        if (submission.Status != SubmissionStatus.UnderReview)
+            return Results.Conflict(new { message = "This submission is not awaiting your review decision." });
+
+        if (!Enum.TryParse<ReviewDecision>(request.Decision, true, out var decision) ||
+            decision is not ReviewDecision.RequestCorrection and not ReviewDecision.RecommendApproval)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["decision"] = ["Choose RequestCorrection or RecommendApproval."]
+            });
+        }
+
+        var now = DateTimeOffset.UtcNow;
+
+        if (decision == ReviewDecision.RequestCorrection)
+            submission.RequestCorrection(reviewerId, now);
+        else
+            submission.RecommendApproval(reviewerId, now);
+
+        db.Set<SubmissionReview>().Add(new SubmissionReview(
+            submission.Id,
+            reviewerId,
+            decision,
+            request.Comments,
+            now));
+
+        db.Set<AuditEvent>().Add(new AuditEvent(
+            reviewerId.ToString(),
+            decision == ReviewDecision.RequestCorrection
+                ? "CorrectionRequested"
+                : "ApprovalRecommended",
+            nameof(EnergySubmission),
+            submission.Id,
+            now,
+            correlationId: context.TraceIdentifier));
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Results.Ok(new { submission.Id, status = submission.Status.ToString() });
+    }
+
+    private static async Task<IResult> GetApprovalQueueAsync(
+        HttpContext context,
+        DbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetScope(context.User, out var approverId, out var organisationId))
+            return Results.Unauthorized();
+
+        var items = await db.Set<EnergySubmission>()
+            .Where(x => x.OrganisationId == organisationId &&
+                        x.Status == SubmissionStatus.RecommendedForApproval &&
+                        x.SubmittedByUserId != approverId &&
+                        x.ReviewedByUserId != approverId)
+            .OrderBy(x => x.SubmittedAtUtc)
+            .Select(x => new SubmissionListItem(
+                x.Id,
+                x.SubmissionReference,
+                x.Status.ToString(),
+                x.ReportingPeriod.Year,
+                x.SubmittedAtUtc,
+                db.Set<EnergyRecord>().Count(record => record.SubmissionId == x.Id)))
+            .ToListAsync(cancellationToken);
+
+        return Results.Ok(items);
+    }
+
+    private static async Task<IResult> ApprovalDecisionAsync(
+        Guid submissionId,
+        ApprovalRequest request,
+        HttpContext context,
+        DbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetScope(context.User, out var approverId, out var organisationId))
+            return Results.Unauthorized();
+
+        if (!string.Equals(request.Decision, "Approve", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(request.Decision, "Reject", StringComparison.OrdinalIgnoreCase))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["decision"] = ["Choose Approve or Reject."]
+            });
+        }
+
+        var submission = await db.Set<EnergySubmission>()
+            .SingleOrDefaultAsync(
+                x => x.Id == submissionId && x.OrganisationId == organisationId,
+                cancellationToken);
+
+        if (submission is null)
+            return Results.NotFound();
+
+        if (submission.Status != SubmissionStatus.RecommendedForApproval ||
+            submission.SubmittedByUserId == approverId ||
+            submission.ReviewedByUserId == approverId)
+        {
+            return Results.Conflict(new { message = "This submission is not eligible for your approval." });
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var approved = string.Equals(request.Decision, "Approve", StringComparison.OrdinalIgnoreCase);
+
+        if (approved)
+            submission.Approve(approverId, now);
+        else
+            submission.Reject(approverId, now);
+
+        db.Set<AuditEvent>().Add(new AuditEvent(
+            approverId.ToString(),
+            approved ? "SubmissionApproved" : "SubmissionRejected",
+            nameof(EnergySubmission),
+            submission.Id,
+            now,
+            correlationId: context.TraceIdentifier));
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Results.Ok(new { submission.Id, status = submission.Status.ToString() });
+    }
+
+    private static async Task<IResult> GetAdminOverviewAsync(
+        HttpContext context,
+        DbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetScope(context.User, out _, out var organisationId))
+            return Results.Unauthorized();
+
+        var submissions = db.Set<EnergySubmission>()
+            .Where(x => x.OrganisationId == organisationId);
+
+        var summary = new
+        {
+            totalSubmissions = await submissions.CountAsync(cancellationToken),
+            drafts = await submissions.CountAsync(x => x.Status == SubmissionStatus.Draft, cancellationToken),
+            awaitingReview = await submissions.CountAsync(
+                x => x.Status == SubmissionStatus.Submitted || x.Status == SubmissionStatus.Resubmitted,
+                cancellationToken),
+            underReview = await submissions.CountAsync(
+                x => x.Status == SubmissionStatus.UnderReview,
+                cancellationToken),
+            awaitingApproval = await submissions.CountAsync(
+                x => x.Status == SubmissionStatus.RecommendedForApproval,
+                cancellationToken),
+            approved = await submissions.CountAsync(
+                x => x.Status == SubmissionStatus.Approved,
+                cancellationToken),
+            rejected = await submissions.CountAsync(
+                x => x.Status == SubmissionStatus.Rejected,
+                cancellationToken),
+            activeUsers = await db.Set<OrganisationUserAssignment>()
+                .CountAsync(x => x.OrganisationId == organisationId && x.IsActive, cancellationToken)
+        };
+
+        return Results.Ok(summary);
+    }
+
+    private static bool TryGetScope(
+        ClaimsPrincipal principal,
+        out Guid userId,
+        out Guid organisationId)
+    {
+        return Guid.TryParse(
+                   principal.FindFirstValue(ClaimTypes.NameIdentifier),
+                   out userId) &&
+               Guid.TryParse(
+                   principal.FindFirstValue("organisation_id"),
+                   out organisationId);
+    }
+}
+
+public sealed record CreateSubmissionRequest(
+    Guid ReportingPeriodId,
+    IReadOnlyList<EnergyRecordInput>? Records,
+    string? Notes = null);
+
+public sealed record EnergyRecordInput(
+    Guid CommodityId,
+    string FlowType,
+    decimal Quantity,
+    string Unit);
+
+public sealed record ReviewRequest(string Decision, string Comments);
+
+public sealed record ApprovalRequest(string Decision);
+
+public sealed record SubmissionListItem(
+    Guid Id,
+    string Reference,
+    string Status,
+    int ReportingYear,
+    DateTimeOffset? SubmittedAtUtc,
+    int RecordCount);

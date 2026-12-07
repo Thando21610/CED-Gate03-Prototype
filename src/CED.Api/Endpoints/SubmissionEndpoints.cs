@@ -713,7 +713,16 @@ public sealed record ReviewRequest(string Decision, string Comments);
 
 public sealed record ApprovalRequest(string Decision);
 
-public sealed record EnergyRecordDetails(\n    string Commodity,\n    string FlowType,\n    decimal Quantity,\n    string Unit,\n    decimal EnergyTerajoules,\n    bool UsedIllustrativeFactor);\n\npublic sealed record SubmissionListItem(
+public sealed record EnergyRecordDetails(
+    Guid CommodityId,
+    string Commodity,
+    string FlowType,
+    decimal Quantity,
+    string Unit,
+    decimal EnergyTerajoules,
+    bool UsedIllustrativeFactor);
+
+public sealed record SubmissionListItem(
     Guid Id,
     Guid ReportingPeriodId,
     string Reference,

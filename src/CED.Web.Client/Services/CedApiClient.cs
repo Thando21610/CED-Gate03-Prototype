@@ -189,3 +189,29 @@ public sealed record EnergyRecordInputDto(
 public sealed record ReviewRequestDto(string Decision, string Comments);
 
 public sealed record ApprovalRequestDto(string Decision);
+
+public sealed record ReferenceDataDto(
+    IReadOnlyList<ReportingPeriodOptionDto> ReportingPeriods,
+    IReadOnlyList<CommodityOptionDto> Commodities);
+
+public sealed record ReportingPeriodOptionDto(
+    Guid Id,
+    int Year,
+    DateOnly StartDate,
+    DateOnly EndDate);
+
+public sealed record CommodityOptionDto(
+    Guid Id,
+    string Code,
+    string Name,
+    string BaseUnit);
+
+public sealed record AdminOverviewDto(
+    int TotalSubmissions,
+    int Drafts,
+    int AwaitingReview,
+    int UnderReview,
+    int AwaitingApproval,
+    int Approved,
+    int Rejected,
+    int ActiveUsers);

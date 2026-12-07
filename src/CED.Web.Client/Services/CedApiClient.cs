@@ -106,6 +106,34 @@ public sealed class CedApiClient(HttpClient httpClient)
         }
     }
 
+    public async Task<ApiResult<bool>> PutAsync<TRequest>(
+        string path,
+        TRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var response = await httpClient.PutAsJsonAsync(path, request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                    Logout();
+
+                return ApiResult<bool>.Fail(GetFriendlyMessage(response.StatusCode));
+            }
+
+            return ApiResult<bool>.Ok(true, "Your corrections have been saved.");
+        }
+        catch (HttpRequestException)
+        {
+            return ApiResult<bool>.Fail("The CED service is unavailable. Please try again shortly.");
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return ApiResult<bool>.Fail("The CED service took too long to respond. Please try again.");
+        }
+    }
+
     public async Task<ApiResult<bool>> PostAsync<TRequest>(
         string path,
         TRequest request,
@@ -217,6 +245,7 @@ public sealed record AdminOverviewDto(
     int ActiveUsers);
 
 public sealed record EnergyRecordDetailsDto(
+    Guid CommodityId,
     string Commodity,
     string FlowType,
     decimal Quantity,

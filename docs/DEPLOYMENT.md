@@ -60,10 +60,11 @@ Never commit these values to Git:
 | --- | --- |
 | `Jwt__SigningKey` | Random signing key of at least 32 bytes for the current JWT demo authentication |
 | `DataProtection__KeysPath` | Persistent Web-service directory for protected browser-session keys (optional for ephemeral POC sessions) |
-   | `ApiBaseUrl` | Absolute HTTPS API base address configured for the Web host |
+| `ApiBaseUrl` | Absolute HTTPS API base address configured for the Web host |
 | `ConnectionStrings__DefaultConnection` | SQLite connection string for isolated demo only; SQL Server support is not yet implemented |
-| `CED_DEMO_PASSWORD` | Development seeder input; do not enable shared demo accounts in production |
-| `ASPNETCORE_ENVIRONMENT` | Use `Production` for a hosted demonstration; do not enable Development publicly |
+| `CED_DEMO_PASSWORD` | Isolated POC seeder input only; never use shared demo accounts in production |
+| `CED_ENABLE_DEMO_SEEDING` | Opt-in seeding flag for an isolated Staging demo only |
+| `ASPNETCORE_ENVIRONMENT` | `Staging` for the isolated Railway POC; `Production` only after release gates; never expose Development publicly |
 
 Use IIS application-pool environment variables, protected configuration or an approved secret manager. Do not place secrets in appsettings committed to source control, deployment logs or screenshots.
 

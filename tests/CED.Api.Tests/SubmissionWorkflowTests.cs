@@ -18,8 +18,8 @@ public sealed class SubmissionWorkflowTests(CedApiFactory factory)
         var referenceData = await provider.GetFromJsonAsync<ReferenceDataResponse>("/api/reference-data");
         Assert.NotNull(referenceData);
 
-        var period = Assert.Single(referenceData.ReportingPeriods.Where(x => x.Year == 2026));
-        var commodity = Assert.Single(referenceData.Commodities.Where(x => x.Code == "ELECTRICITY"));
+        var period = Assert.Single(referenceData.ReportingPeriods, x => x.Year == 2026);
+        var commodity = Assert.Single(referenceData.Commodities, x => x.Code == "ELECTRICITY");
 
         var createResponse = await provider.PostAsJsonAsync(
             "/api/submissions/",

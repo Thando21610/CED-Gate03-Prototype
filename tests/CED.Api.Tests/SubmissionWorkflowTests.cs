@@ -156,7 +156,7 @@ public sealed class SubmissionWorkflowTests(CedApiFactory factory)
             new CreateSubmissionRequest(period.Id,
             [new EnergyRecordInput(commodity.Id, "FinalConsumption", 7.5m, commodity.BaseUnit)]));
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
-        var providerItems = await provider.GetFromJsonAsync<List<SubmissionListItem>>("/api/submissions/mine");
+        var providerItems = await provider.GetFromJsonAsync<List<ProviderSubmissionListItem>>("/api/submissions/mine");
         var submission = Assert.Single(providerItems!, x => x.Status == "Draft");
         Assert.Equal(HttpStatusCode.OK, (await provider.PostAsJsonAsync($"/api/submissions/{submission.Id}/submit", new { })).StatusCode);
 
@@ -184,7 +184,7 @@ public sealed class SubmissionWorkflowTests(CedApiFactory factory)
             x.EntityId == submission.Id && x.EventType == "SubmissionRejected");
         Assert.Contains(reason, audit.AfterState);
 
-        var providerHistory = await provider.GetFromJsonAsync<List<SubmissionListItem>>("/api/submissions/mine");
+        var providerHistory = await provider.GetFromJsonAsync<List<ProviderSubmissionListItem>>("/api/submissions/mine");
         var rejectedItem = Assert.Single(providerHistory!, x => x.Id == submission.Id);
         Assert.Equal(reason, rejectedItem.DecisionReason);
     }

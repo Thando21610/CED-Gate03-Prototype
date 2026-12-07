@@ -27,7 +27,7 @@ else
 
     <section class="content-panel">
         <div class="panel-heading">
-            <div><h2>@(editingSubmissionId.HasValue ? "Update requested corrections" : "Create an energy submission")</h2><p>Choose an open reporting period and add at least one energy record.</p></div>
+            <div><h2>@(editingSubmissionId.HasValue ? (editingStatus == "Draft" ? "Update saved draft" : "Update requested corrections") : "Create an energy submission")</h2><p>Choose an open reporting period and add at least one energy record.</p></div>
             <span class="material-symbols-outlined" style="color:var(--ced-teal)">post_add</span>
         </div>
 
@@ -44,7 +44,7 @@ else
             <div class="form-grid">
                 <div class="field-group">
                     <label for="period">Reporting period</label>
-                    <InputSelect id="period" class="form-select" aria-invalid="@(attemptedSave && reportingPeriodId == Guid.Empty)" @bind-Value="reportingPeriodId">
+                    <InputSelect id="period" class="form-select" disabled="@editingSubmissionId.HasValue" aria-invalid="@(attemptedSave && reportingPeriodId == Guid.Empty)" @bind-Value="reportingPeriodId">
                         <option value="@Guid.Empty">Select a reporting period</option>
                         @foreach (var period in referenceData.ReportingPeriods)
                         {
@@ -64,7 +64,7 @@ else
 
             <div class="panel-heading" style="margin-top:14px">
                 <div><h2>Energy records</h2><p>Quantities are converted to terajoules using the configured factor.</p></div>
-                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="AddRecord">
+                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(records.Count >= 100)" @onclick="AddRecord">
                     <span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle">add</span> Add record
                 </button>
             </div>
@@ -74,7 +74,7 @@ else
                 <div class="record-row">
                     <div class="field-group">
                         <label>Energy commodity</label>
-                        <InputSelect class="form-select" @bind-Value="record.CommodityId">
+                        <InputSelect class="form-select" aria-label="Energy commodity" @bind-Value="record.CommodityId">
                             @foreach (var commodity in referenceData.Commodities)
                             {
                                 <option value="@commodity.Id">@commodity.Name</option>
@@ -83,7 +83,7 @@ else
                     </div>
                     <div class="field-group">
                         <label>Energy flow</label>
-                        <InputSelect class="form-select" @bind-Value="record.FlowType">
+                        <InputSelect class="form-select" aria-label="Energy flow" @bind-Value="record.FlowType">
                             @foreach (var flow in flowTypes)
                             {
                                 <option value="@flow">@flow</option>
@@ -92,7 +92,7 @@ else
                     </div>
                     <div class="field-group">
                         <label>Quantity</label>
-                        <InputNumber class="form-control" aria-invalid="@(attemptedSave && record.Quantity <= 0)" @bind-Value="record.Quantity" min="0" step="0.001" />
+                        <InputNumber class="form-control" aria-label="Energy quantity" aria-invalid="@(attemptedSave && record.Quantity <= 0)" @bind-Value="record.Quantity" min="0" step="0.001" />
                         @if (attemptedSave && record.Quantity <= 0)
                         {
                             <span class="validation-message">Enter a quantity greater than zero.</span>
@@ -100,7 +100,7 @@ else
                     </div>
                     <div class="field-group">
                         <label>Unit</label>
-                        <InputText class="form-control" aria-invalid="@(attemptedSave && string.IsNullOrWhiteSpace(record.Unit))" @bind-Value="record.Unit" />
+                        <InputText class="form-control" aria-label="Energy unit" maxlength="20" aria-invalid="@(attemptedSave && string.IsNullOrWhiteSpace(record.Unit))" @bind-Value="record.Unit" />
                         @if (attemptedSave && string.IsNullOrWhiteSpace(record.Unit))
                         {
                             <span class="validation-message">Enter the unit for this quantity.</span>
@@ -113,7 +113,7 @@ else
             }
 
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3">
-                <small class="muted">Illustrative conversion factors are clearly flagged in this POC.</small>
+                <small class="muted">Add 1–100 records. Illustrative conversion factors are clearly flagged in this POC.</small>
                 <button class="btn btn-primary" type="button" disabled="@saving" @onclick="CreateAsync">
                     @if (saving) { <span class="spinner-border spinner-border-sm me-2"></span> }
                     @(editingSubmissionId.HasValue ? "Save corrections" : "Save draft")
@@ -164,6 +164,7 @@ else
                                     }
                                     else if (item.Status == "Draft")
                                     {
+                                        <button class="btn btn-outline-secondary btn-sm me-1" disabled="@saving" @onclick="() => LoadCorrectionAsync(item)">Edit draft</button>
                                         <button class="btn btn-primary btn-sm" disabled="@saving" @onclick="() => SubmitAsync(item.Id)">Submit</button>
                                     }
                                     else
@@ -190,6 +191,7 @@ else
     private ReferenceDataDto? referenceData;
     private Guid reportingPeriodId;
     private Guid? editingSubmissionId;
+    private string? editingStatus;
     private readonly List<RecordForm> records = [];
     private List<SubmissionListItemDto> submissions = [];
     private bool loading = true;
@@ -224,7 +226,7 @@ else
 
     private void AddRecord()
     {
-        if (referenceData is null || referenceData.Commodities.Count == 0)
+        if (referenceData is null || referenceData.Commodities.Count == 0 || records.Count >= 100)
             return;
 
         var commodity = referenceData.Commodities[0];
@@ -271,7 +273,7 @@ else
         if (result.Success)
         {
             SetMessage(editingSubmissionId.HasValue
-                ? "Corrections saved. Submit the updated report when you are ready."
+                ? (editingStatus == "Draft" ? "Draft updated. Submit it when you are ready." : "Corrections saved. Submit the updated report when you are ready.")
                 : "Draft created. Review the details and submit it when ready.", false);
             if (!editingSubmissionId.HasValue)
             {
@@ -298,6 +300,7 @@ else
 
         reportingPeriodId = item.ReportingPeriodId;
         editingSubmissionId = item.Id;
+        editingStatus = item.Status;
         records.Clear();
         records.AddRange(result.Data.Select(x => new RecordForm
         {
@@ -312,6 +315,7 @@ else
     private void CancelCorrectionEdit()
     {
         editingSubmissionId = null;
+        editingStatus = null;
         records.Clear();
         AddRecord();
         message = null;
@@ -330,7 +334,12 @@ else
         if (result.Success)
         {
             if (editingSubmissionId == id)
+            {
                 editingSubmissionId = null;
+                editingStatus = null;
+                records.Clear();
+                AddRecord();
+            }
             await LoadSubmissionsAsync();
         }
     }

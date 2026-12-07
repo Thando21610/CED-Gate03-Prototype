@@ -105,8 +105,8 @@ public static class AuthEndpoints
 
         await db.SaveChangesAsync(cancellationToken);
 
-        httpContext.Response.Headers.CacheControl = "no-store";
-        httpContext.Response.Headers.Pragma = "no-cache";
+        httpContext.Response.Headers["Cache-Control"] = "no-store";
+        httpContext.Response.Headers["Pragma"] = "no-cache";
 
         return Results.Ok(new LoginResponse(
             token,

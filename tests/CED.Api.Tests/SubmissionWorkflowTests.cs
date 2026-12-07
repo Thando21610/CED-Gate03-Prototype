@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using CED.Api.Endpoints;
 using Xunit;
 
@@ -35,7 +36,12 @@ public sealed class SubmissionWorkflowTests(CedApiFactory factory)
 
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
 
-        var providerQueue = await provider.GetFromJsonAsync<List<SubmissionListItem>>("/api/submissions/mine");
+        using var providerQueueResponse = await provider.GetAsync("/api/submissions/mine");
+        var providerQueueBody = await providerQueueResponse.Content.ReadAsStringAsync();
+        Assert.True(providerQueueResponse.IsSuccessStatusCode, providerQueueBody);
+        var providerQueue = JsonSerializer.Deserialize<List<SubmissionListItem>>(
+            providerQueueBody,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
         var submission = Assert.Single(providerQueue!);
         Assert.Equal("Draft", submission.Status);
 

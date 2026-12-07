@@ -43,13 +43,17 @@ else
             <div class="form-grid">
                 <div class="field-group">
                     <label for="period">Reporting period</label>
-                    <InputSelect id="period" class="form-select" @bind-Value="reportingPeriodId">
+                    <InputSelect id="period" class="form-select" aria-invalid="@(attemptedSave && reportingPeriodId == Guid.Empty)" @bind-Value="reportingPeriodId">
                         <option value="@Guid.Empty">Select a reporting period</option>
                         @foreach (var period in referenceData.ReportingPeriods)
                         {
                             <option value="@period.Id">@period.Year (@period.StartDate.ToString("dd MMM yyyy") – @period.EndDate.ToString("dd MMM yyyy"))</option>
                         }
                     </InputSelect>
+                    @if (attemptedSave && reportingPeriodId == Guid.Empty)
+                    {
+                        <span class="validation-message">Select an open reporting period.</span>
+                    }
                 </div>
                 <div class="field-group">
                     <label>Organisation</label>
@@ -87,11 +91,19 @@ else
                     </div>
                     <div class="field-group">
                         <label>Quantity</label>
-                        <InputNumber class="form-control" @bind-Value="record.Quantity" min="0" step="0.001" />
+                        <InputNumber class="form-control" aria-invalid="@(attemptedSave && record.Quantity <= 0)" @bind-Value="record.Quantity" min="0" step="0.001" />
+                        @if (attemptedSave && record.Quantity <= 0)
+                        {
+                            <span class="validation-message">Enter a quantity greater than zero.</span>
+                        }
                     </div>
                     <div class="field-group">
                         <label>Unit</label>
-                        <InputText class="form-control" @bind-Value="record.Unit" />
+                        <InputText class="form-control" aria-invalid="@(attemptedSave && string.IsNullOrWhiteSpace(record.Unit))" @bind-Value="record.Unit" />
+                        @if (attemptedSave && string.IsNullOrWhiteSpace(record.Unit))
+                        {
+                            <span class="validation-message">Enter the unit for this quantity.</span>
+                        }
                     </div>
                     <button type="button" class="btn btn-outline-secondary btn-sm" title="Remove record" @onclick="() => RemoveRecord(record)">
                         <span class="material-symbols-outlined">delete</span>
@@ -175,6 +187,7 @@ else
     private List<SubmissionListItemDto> submissions = [];
     private bool loading = true;
     private bool saving;
+    private bool attemptedSave;
     private bool isError;
     private string? message;
 
@@ -222,6 +235,8 @@ else
 
     private async Task CreateAsync()
     {
+        attemptedSave = true;
+
         if (referenceData is null || reportingPeriodId == Guid.Empty)
         {
             SetMessage("Choose an open reporting period.", true);
@@ -229,9 +244,9 @@ else
         }
 
         if (records.Count == 0 || records.Any(x => x.CommodityId == Guid.Empty ||
-            string.IsNullOrWhiteSpace(x.Unit) || x.Quantity < 0))
+            string.IsNullOrWhiteSpace(x.Unit) || x.Quantity <= 0))
         {
-            SetMessage("Check each energy record. Add a commodity, flow, valid quantity and unit.", true);
+            SetMessage("Fix the highlighted fields before saving this submission.", true);
             return;
         }
 
@@ -256,6 +271,7 @@ else
                 records.Clear();
                 AddRecord();
             }
+            attemptedSave = false;
             await LoadSubmissionsAsync();
         }
         else

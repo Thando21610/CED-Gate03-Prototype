@@ -46,6 +46,7 @@ const viewports = [
           assert.equal(await page.locator(".ced-nav a[href='" + route + "']").count(), 0,
             account.role + " can see forbidden navigation " + route);
           await page.goto(baseUrl + route, { waitUntil: "domcontentloaded" });
+          await page.waitForURL(baseUrl + "/", { timeout: 10000 });
           await page.locator(".page-heading h1").waitFor({ timeout: 10000 });
           assert.match(await page.locator(".page-heading h1").innerText(), /Welcome back/i,
             account.role + " was not redirected away from " + route);

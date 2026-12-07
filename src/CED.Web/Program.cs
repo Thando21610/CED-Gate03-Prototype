@@ -21,6 +21,9 @@ builder.Services.AddRazorComponents()
 
 var app = builder.Build();
 
+// Respect the HTTPS scheme forwarded by the managed Railway/IIS reverse proxy.
+app.UseForwardedHeaders();
+
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {

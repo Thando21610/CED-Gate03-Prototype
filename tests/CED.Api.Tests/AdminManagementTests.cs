@@ -31,11 +31,25 @@ public sealed class AdminManagementTests(CedApiFactory factory) : IClassFixture<
         Assert.Equal("Provider", created.Role);
         Assert.True(created.IsActive);
 
+        using var newUser = factory.CreateClient();
+        var newUserLogin = await newUser.PostAsJsonAsync("/api/auth/login", new
+        {
+            Email = email,
+            Password = "A-strong-demo-password-2026"
+        });
+        Assert.Equal(HttpStatusCode.OK, newUserLogin.StatusCode);
+        var newUserToken = await newUserLogin.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.NotNull(newUserToken);
+        newUser.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", newUserToken.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await newUser.GetAsync("/api/auth/me")).StatusCode);
+
         var list = await admin.GetFromJsonAsync<List<AdminUserItem>>("/api/admin/users");
         Assert.Contains(list!, x => x.Id == created.Id);
 
         var changeRole = await admin.PutAsJsonAsync($"/api/admin/users/{created.Id}/role", new { Role = "Reviewer" });
         Assert.Equal(HttpStatusCode.OK, changeRole.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await newUser.GetAsync("/api/auth/me")).StatusCode);
 
         var deactivate = await admin.PutAsJsonAsync($"/api/admin/users/{created.Id}/status", new { IsActive = false });
         Assert.Equal(HttpStatusCode.OK, deactivate.StatusCode);
@@ -46,6 +60,7 @@ public sealed class AdminManagementTests(CedApiFactory factory) : IClassFixture<
 
         var activate = await admin.PutAsJsonAsync($"/api/admin/users/{created.Id}/status", new { IsActive = true });
         Assert.Equal(HttpStatusCode.OK, activate.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await newUser.GetAsync("/api/auth/me")).StatusCode);
         var activeList = await admin.GetFromJsonAsync<List<AdminUserItem>>("/api/admin/users");
         var active = Assert.Single(activeList!, x => x.Id == created.Id);
         Assert.True(active.IsActive);

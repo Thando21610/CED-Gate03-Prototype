@@ -217,7 +217,7 @@ public sealed record EnergyRecordInputDto(
 
 public sealed record ReviewRequestDto(string Decision, string Comments);
 
-public sealed record ApprovalRequestDto(string Decision);
+public sealed record ApprovalRequestDto(string Decision, string? Comments = null);
 
 public sealed record ReferenceDataDto(
     IReadOnlyList<ReportingPeriodOptionDto> ReportingPeriods,

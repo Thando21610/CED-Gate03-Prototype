@@ -104,7 +104,7 @@ public static class AdminEndpoints
             afterState: $"{email}|{role}"));
 
         await db.SaveChangesAsync(cancellationToken);
-        return Results.Created($"/api/admin/users/{user.Id}",
+        return Results.Created("/api/admin/users",
             new AdminUserItem(user.Id, user.Email, user.DisplayName, role.ToString(),
                 assignment.IsActive, user.CreatedAtUtc, assignment.UpdatedAtUtc));
     }

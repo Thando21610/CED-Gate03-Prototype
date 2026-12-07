@@ -150,3 +150,5 @@ app.MapAuthEndpoints();
 app.MapSubmissionEndpoints();
 
 app.Run();
+
+public partial class Program { }

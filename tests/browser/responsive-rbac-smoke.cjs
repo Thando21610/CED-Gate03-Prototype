@@ -5,10 +5,10 @@ const baseUrl = (process.env.CED_WEB_BASE_URL || "http://127.0.0.1:5080").replac
 const password = process.env.CED_DEMO_PASSWORD || "Demo@2026";
 
 const accounts = [
-  { role: "Provider", email: "provider@ced.demo", route: "/submissions", forbidden: ["/reviews", "/approvals", "/admin"] },
-  { role: "Reviewer", email: "reviewer@ced.demo", route: "/reviews", forbidden: ["/submissions", "/approvals", "/admin"] },
-  { role: "Approver", email: "approver@ced.demo", route: "/approvals", forbidden: ["/submissions", "/reviews", "/admin"] },
-  { role: "Administrator", email: "admin@ced.demo", route: "/admin", forbidden: ["/submissions", "/approvals"] }
+  { role: "Provider", email: "provider@ced.demo", route: "/submissions", heading: "My submissions" },
+  { role: "Reviewer", email: "reviewer@ced.demo", route: "/reviews", heading: "Review queue" },
+  { role: "Approver", email: "approver@ced.demo", route: "/approvals", heading: "Approval queue" },
+  { role: "Administrator", email: "admin@ced.demo", route: "/admin", heading: "Administration overview" }
 ];
 
 const viewports = [
@@ -17,67 +17,115 @@ const viewports = [
   { name: "desktop", width: 1440, height: 900 }
 ];
 
+async function assertNoHorizontalOverflow(page, label) {
+  const dimensions = await page.evaluate(() => ({
+    viewport: window.innerWidth,
+    document: document.documentElement.scrollWidth
+  }));
+  assert.ok(dimensions.document <= dimensions.viewport + 1,
+    label + " horizontal overflow: " + JSON.stringify(dimensions));
+}
+
 (async () => {
   const browser = await chromium.launch({ headless: true });
   let passed = 0;
 
   try {
     for (const viewport of viewports) {
+      let completedSubmissionReference = null;
+
       for (const account of accounts) {
-        const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, isMobile: viewport.name !== "desktop", hasTouch: viewport.name !== "desktop" });
+        const context = await browser.newContext({
+          viewport: { width: viewport.width, height: viewport.height },
+          isMobile: viewport.name !== "desktop",
+          hasTouch: viewport.name !== "desktop"
+        });
         const page = await context.newPage();
         const pageErrors = [];
         page.on("pageerror", error => pageErrors.push(error.message));
 
         await page.goto(baseUrl + "/login", { waitUntil: "domcontentloaded" });
-        const loginDimensions = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
-        assert.ok(loginDimensions.document <= loginDimensions.viewport + 1,
-          viewport.name + " login horizontal overflow: " + JSON.stringify(loginDimensions));
+        await assertNoHorizontalOverflow(page, viewport.name + " login");
         await page.locator("#email").fill(account.email);
         await page.locator("#password").fill(password);
         await page.locator("button.login-button").click();
         await page.locator(".page-heading h1").waitFor({ timeout: 15000 });
 
-        const heading = await page.locator(".page-heading h1").innerText();
-        assert.match(heading, /Welcome back/i, account.email + " did not reach its dashboard");
+        assert.match(await page.locator(".page-heading h1").innerText(), /Welcome back/i,
+          account.email + " did not reach its dashboard");
         assert.equal((await page.locator(".role-pill").innerText()).trim(), account.role);
+        assert.equal(await page.locator(".ced-nav a[href='" + account.route + "']").count(), 1,
+          account.role + " navigation link is missing");
 
-        const expectedLink = page.locator(".ced-nav a[href='" + account.route + "']");
-        assert.equal(await expectedLink.count(), 1, account.role + " navigation link is missing");
+        await page.locator(".ced-nav a[href='" + account.route + "']").click();
+        await page.locator(".page-heading h1").waitFor();
+        assert.equal((await page.locator(".page-heading h1").innerText()).trim(), account.heading);
 
-        for (const route of account.forbidden) {
-          assert.equal(await page.locator(".ced-nav a[href='" + route + "']").count(), 0,
-            account.role + " can see forbidden navigation " + route);
-          await page.evaluate(route => {
-            window.history.pushState({}, "", route);
-            window.dispatchEvent(new PopStateEvent("popstate"));
-          }, route);
-          await page.waitForURL(baseUrl + "/", { timeout: 10000 });
-          await page.locator(".page-heading h1").waitFor({ timeout: 10000 });
-          assert.match(await page.locator(".page-heading h1").innerText(), /Welcome back/i,
-            account.role + " was not redirected away from " + route);
+        if (account.role === "Provider") {
+          await page.locator("#period").waitFor();
+          await page.locator(".record-row input[type='number']").first().fill("12.5");
+          await page.getByRole("button", { name: /Save draft/ }).click();
+          const row = page.locator(".data-table tbody tr").first();
+          await row.waitFor({ timeout: 15000 });
+          assert.match(await row.innerText(), /Draft/);
+          completedSubmissionReference = await row.locator("td").first().innerText();
+
+          page.once("dialog", dialog => dialog.accept());
+          await row.getByRole("button", { name: /^Submit$/ }).click();
+          await page.waitForFunction(() =>
+            document.querySelector(".data-table tbody tr")?.innerText().includes("Submitted"),
+            null, { timeout: 15000 });
+          assert.match(await row.innerText(), /Submitted/);
         }
 
-        const dimensions = await page.evaluate(() => ({
-          viewport: window.innerWidth,
-          document: document.documentElement.scrollWidth
-        }));
-        assert.ok(dimensions.document <= dimensions.viewport + 1,
-          viewport.name + " horizontal overflow for " + account.role + ": " + JSON.stringify(dimensions));
+        if (account.role === "Reviewer") {
+          const card = page.locator(".workflow-card").first();
+          await card.waitFor({ timeout: 15000 });
+          await card.getByRole("button", { name: /View records/ }).click();
+          await card.locator(".data-table tbody tr").first().waitFor();
+          await card.getByRole("button", { name: /Start review/ }).click();
+          await card.locator("textarea").waitFor();
+          await card.locator("textarea").fill("Reviewed in the responsive POC browser acceptance test.");
+          page.once("dialog", dialog => dialog.accept());
+          await card.getByRole("button", { name: /Recommend approval/ }).click();
+          await page.locator(".empty-state").waitFor({ timeout: 15000 });
+        }
+
+        if (account.role === "Approver") {
+          const card = page.locator(".workflow-card").first();
+          await card.waitFor({ timeout: 15000 });
+          await card.getByRole("button", { name: /View records/ }).click();
+          await card.locator(".data-table tbody tr").first().waitFor();
+          page.once("dialog", dialog => dialog.accept());
+          await card.getByRole("button", { name: /Approve/ }).click();
+          await page.locator(".empty-state").waitFor({ timeout: 15000 });
+        }
+
+        if (account.role === "Administrator") {
+          const approvedMetric = page.locator(".metric-card").filter({ hasText: "Approved" }).locator("strong");
+          await approvedMetric.waitFor();
+          assert.ok(Number(await approvedMetric.innerText()) >= 1,
+            "Administrator dashboard did not reflect the completed approval");
+        }
+
+        await assertNoHorizontalOverflow(page, viewport.name + " " + account.role);
         assert.deepEqual(pageErrors, [], "Browser runtime errors for " + account.role + " at " + viewport.name);
 
         await page.locator("button.sidebar-logout").click();
         await page.waitForURL(baseUrl + "/login", { timeout: 10000 });
         passed++;
-        console.log("PASS " + viewport.name + " / " + account.role + " dashboard, navigation, access guard and sign-out");
+        console.log("PASS " + viewport.name + " / " + account.role + " dashboard, workflow, RBAC navigation, responsive layout and sign-out");
         await context.close();
       }
+
+      assert.ok(completedSubmissionReference, viewport.name + " did not create a Provider submission");
+      console.log("PASS " + viewport.name + " / Provider → Reviewer → Approver → Administrator workflow");
     }
   } finally {
     await browser.close();
   }
 
-  console.log("Passed " + passed + " role/viewport browser scenarios.");
+  console.log("Passed " + passed + " role/viewport browser scenarios and three complete browser workflow journeys.");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

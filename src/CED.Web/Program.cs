@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
 using CED.Web.Services;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -21,6 +22,14 @@ builder.Services.AddScoped(sp => new CedApiClient(
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("CED.Api")));
 
 // Add services to the container.
+var dataProtectionKeysPath = builder.Configuration["DataProtection:KeysPath"];
+if (!string.IsNullOrWhiteSpace(dataProtectionKeysPath))
+{
+    Directory.CreateDirectory(dataProtectionKeysPath);
+    builder.Services.AddDataProtection()
+        .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath));
+}
+
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 

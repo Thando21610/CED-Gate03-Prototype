@@ -6,7 +6,7 @@ namespace CED.Web.Services;
 
 public sealed class CedSessionStore(
     ProtectedSessionStorage storage,
-    CedApiClient api)
+    CedApiClient api) : ICedSessionStore
 {
     private const string StorageKey = "ced.session";
 

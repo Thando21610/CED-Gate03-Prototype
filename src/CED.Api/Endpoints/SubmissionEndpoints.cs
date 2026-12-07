@@ -555,12 +555,14 @@ public static class SubmissionEndpoints
         out Guid userId,
         out Guid organisationId)
     {
-        return Guid.TryParse(
-                   principal.FindFirstValue(ClaimTypes.NameIdentifier),
-                   out userId) &&
-               Guid.TryParse(
-                   principal.FindFirstValue("organisation_id"),
-                   out organisationId);
+        var hasUser = Guid.TryParse(
+            principal.FindFirstValue(ClaimTypes.NameIdentifier),
+            out userId);
+        var hasOrganisation = Guid.TryParse(
+            principal.FindFirstValue("organisation_id"),
+            out organisationId);
+
+        return hasUser && hasOrganisation;
     }
 }
 

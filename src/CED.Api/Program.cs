@@ -75,7 +75,7 @@ builder.Services.AddRateLimiter(options =>
             httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 10,
+                PermitLimit = builder.Environment.IsEnvironment("Testing") ? 1000 : 10,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true
@@ -113,6 +113,7 @@ app.UseExceptionHandler(errorApp =>
 });
 
 var enableDemoSeeding = app.Environment.IsDevelopment() ||
+    app.Environment.IsEnvironment("Testing") ||
     (app.Environment.IsStaging() && builder.Configuration.GetValue<bool>("CED_ENABLE_DEMO_SEEDING"));
 
 if (enableDemoSeeding)

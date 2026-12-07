@@ -65,7 +65,7 @@ async function assertNoHorizontalOverflow(page, label) {
           await page.locator("#period").waitFor();
           await page.locator(".record-row input[type='number']").first().fill("12.5");
           await page.getByRole("button", { name: /Save draft/ }).click();
-          const row = page.locator(".data-table tbody tr").first();
+          const row = page.locator(".data-table tbody tr").filter({ hasText: "Draft" }).first();
           await row.waitFor({ timeout: 15000 });
           assert.match(await row.innerText(), /Draft/);
           completedSubmissionReference = await row.locator("td").first().innerText();

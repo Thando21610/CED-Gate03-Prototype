@@ -1,12 +1,84 @@
+using System.Security.Claims;
+using System.Text;
+using System.Threading.RateLimiting;
+using CED.Api.Endpoints;
 using CED.Api.Security;
+using CED.Domain.Enums;
 using CED.Infrastructure;
 using CED.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
 builder.Services.AddInfrastructure(builder.Configuration);
+
+var jwtOptions = builder.Configuration
+    .GetSection(JwtOptions.SectionName)
+    .Get<JwtOptions>() ?? new JwtOptions();
+
+if (Encoding.UTF8.GetByteCount(jwtOptions.SigningKey) < 32)
+{
+    throw new InvalidOperationException(
+        "Configure Jwt:SigningKey with a secret of at least 32 bytes using user-secrets or an environment variable.");
+}
+
+builder.Services.Configure<JwtOptions>(
+    builder.Configuration.GetSection(JwtOptions.SectionName));
+builder.Services.AddScoped<JwtTokenService>();
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtOptions.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwtOptions.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(jwtOptions.SigningKey)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),
+            NameClaimType = ClaimTypes.Name,
+            RoleClaimType = ClaimTypes.Role
+        };
+    });
+
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("ProviderOnly",
+        policy => policy.RequireRole(UserRole.Provider.ToString()));
+    options.AddPolicy("ReviewerOnly",
+        policy => policy.RequireRole(UserRole.Reviewer.ToString()));
+    options.AddPolicy("ApproverOnly",
+        policy => policy.RequireRole(UserRole.Approver.ToString()));
+    options.AddPolicy("AdministratorOnly",
+        policy => policy.RequireRole(UserRole.Administrator.ToString()));
+    options.AddPolicy("ReviewTeam",
+        policy => policy.RequireRole(
+            UserRole.Reviewer.ToString(),
+            UserRole.Administrator.ToString()));
+});
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("login", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
 
 var app = builder.Build();
 
@@ -36,6 +108,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new
 {
@@ -44,5 +119,7 @@ app.MapGet("/health", () => Results.Ok(new
     database = "SQLite"
 }))
 .WithName("HealthCheck");
+
+app.MapAuthEndpoints();
 
 app.Run();

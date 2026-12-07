@@ -71,8 +71,9 @@ public static class CEDataSeeder
                 user.SetPasswordHash(demoPasswordHash);
                 db.Set<UserAccount>().Add(user);
             }
-            else if (string.IsNullOrWhiteSpace(user.PasswordHash))
+            else
             {
+                // Keep the isolated POC demo accounts aligned with the configured demo password.
                 user.SetPasswordHash(demoPasswordHash);
             }
         }

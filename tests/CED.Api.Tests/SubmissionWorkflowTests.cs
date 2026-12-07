@@ -118,6 +118,19 @@ public sealed class SubmissionWorkflowTests(CedApiFactory factory)
     }
 
     [Fact]
+    public async Task ApproverMustProvideAReasonWhenRejecting()
+    {
+        using var approver = factory.CreateClient();
+        await SignInAsync(approver, "approver@ced.demo");
+
+        var response = await approver.PostAsJsonAsync(
+            $"/api/approvals/{Guid.NewGuid()}/decision",
+            new ApprovalRequest("Reject"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task ReadinessEndpointVerifiesDatabaseConnectivity()
     {
         using var client = factory.CreateClient();

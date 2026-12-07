@@ -169,9 +169,9 @@ sequenceDiagram
 
 **Technology:** .NET 10, ASP.NET Core Minimal APIs, Blazor Interactive Server, EF Core 10, SQLite, JWT bearer authentication and xUnit.
 
-## 5. UI and interaction standards
+## 5. UI, home dashboard and session standards
 
-The POC uses a shared navy / teal / neutral visual theme, Material Symbols iconography, responsive navigation, cards, status chips, tables, loading/empty states, field feedback and dismissible success/warning/error notifications.
+We will use the shared navy / teal / neutral visual theme, Material Symbols iconography, responsive navigation, clear dashboard cards, status chips, tables, loading/empty states, field feedback and dismissible success/warning/error notifications. Our home route is the signed-in user's role dashboard: Providers see their submission summary and action; Reviewers see their review queue; Approvers see their approval queue; Administrators see organisation monitoring. Each dashboard action links to its matching role workspace. The navigation shows only the signed-in role's permitted workspace and provides a visible Sign out action.
 
 UI acceptance expectations for future changes:
 
@@ -278,7 +278,7 @@ dotnet test CED.slnx --configuration Release
 
 GitHub Actions workflow: `.github/workflows/ci.yml`. It restores, builds and tests the solution on pushes to `main` and `feature/**`, and on pull requests to `main`.
 
-The API integration suite includes a Provider → Reviewer → Approver success journey, invalid-credential coverage and a regression check that rejects zero-quantity energy records. This is useful regression coverage, but it is not a substitute for a complete browser-driven end-to-end suite, cross-organisation authorization matrix, migration upgrade/rollback tests, security testing or UAT.
+The API integration suite includes a Provider → Reviewer → Approver success journey, invalid-credential coverage and a regression check that rejects zero-quantity energy records. Our Playwright browser suite launches the API and Web host, signs in as all four seeded roles, verifies session restoration after refresh, checks role-specific navigation and dashboards, exercises provider field validation and submission, completes a connected Provider → Reviewer → Approver journey, and verifies sign-out at phone, tablet and desktop widths. This is browser smoke/regression coverage, not a substitute for a complete business E2E suite, cross-organisation authorization matrix, migration upgrade/rollback tests, manual accessibility assessment, security testing or UAT.
 
 ## 10. Deployment guide
 

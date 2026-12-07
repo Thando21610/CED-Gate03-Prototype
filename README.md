@@ -29,7 +29,7 @@ We are using Gate 03 to prove a focused, end-to-end reporting and maker-checker 
 | Power BI dashboards | Not integrated |
 | Power Platform forms / automation | Not integrated |
 | Hangfire persisted background processing and fail-over | Not implemented |
-| Full administrator user/organisation management | Not implemented; current administrator view is monitoring only |
+| Organisation user administration | POC implementation now supports organisation-scoped user creation, role changes and access activation/deactivation with audit events; no cross-organisation directory or external identity integration |
 | SQL Server operational store / Azure SQL analytical store | Not implemented; current persistence is SQLite |
 | IIS / Windows Server production hosting | Not deployed or verified |
 | Production security, performance, DR and UAT | Outstanding |
@@ -43,7 +43,7 @@ We will use this capability table as our boundary for demonstrations, tender evi
 | **Provider** | Creates a reporting draft, selects an open reporting period, captures commodity/flow/quantity/unit records, saves, submits and responds to correction requests. | Overview and My submissions |
 | **Reviewer** | Opens the review queue, inspects submitted records, starts a review, records comments, then requests corrections or recommends approval. | Overview and Review queue |
 | **Approver** | Independently inspects a reviewer-recommended submission and records the final approval or rejection. | Overview and Approval queue |
-| **Administrator** | Monitors organisation-level submission totals, status counts and active user assignments. This POC does not provide full user provisioning or configuration management. | Overview and Administration |
+| **Administrator** | Monitors organisation-level submission totals, creates user accounts and role assignments, and activates/deactivates access within the current organisation. | Overview and Administration |
 
 ### Maker-checker rules
 
@@ -171,7 +171,7 @@ sequenceDiagram
 
 ## 5. UI, home dashboard and session standards
 
-We will use the shared navy / teal / neutral visual theme, Material Symbols iconography, responsive navigation, clear dashboard cards, status chips, tables, loading/empty states, field feedback and dismissible success/warning/error notifications. Our home route is the signed-in user's role dashboard: Providers see their submission summary and action; Reviewers see their review queue; Approvers see their approval queue; Administrators see organisation monitoring. Each dashboard action links to its matching role workspace. The navigation shows only the signed-in role's permitted workspace and provides a visible Sign out action.
+We will use the shared navy / teal / neutral visual theme, Material Symbols iconography, responsive navigation, clear dashboard cards, status chips, tables, loading/empty states, field feedback and dismissible success/warning/error notifications. Our home route provides a public CED introduction before sign-in and a role-aware dashboard after sign-in. The public page explains the POC purpose, capabilities, workflow and role hand-offs. Signed-in Providers see their submission summary; Reviewers see their review queue; Approvers see their approval queue; Administrators see organisation metrics and administration actions. The navigation shows only the signed-in role's permitted workspace and provides a visible Sign out action.
 
 UI acceptance expectations for future changes:
 
@@ -183,7 +183,8 @@ UI acceptance expectations for future changes:
 - Ensure keyboard access, visible focus, semantic labels, responsive small-screen layouts and horizontally scrollable data tables where needed.
 - Keep success, warning and error feedback dismissible and associated with the action that caused it.
 - Keep notifications out of the way of buttons, form fields and table actions; users must be able to continue working while feedback is visible.
-- Restore a valid session after browser refresh, attach the bearer token to authenticated API requests, and clear the session and API authorization header on sign-out.
+- Restore a valid session after browser refresh, attach the bearer token to authenticated API requests, and clear protected browser storage plus the API authorization header on sign-out or token expiry. An expired/invalid session returns the user to sign-in with a clear message.
+- The four seeded demonstration accounts are separate user identities with different role-specific email addresses but share the configured POC-only `CED_DEMO_PASSWORD` (default in automated tests and deployment examples: `Demo@2026`). This is only for isolated demo testing; real users must have individual credentials.
 - Route each signed-in user to the correct role dashboard. Navigation visibility is a usability aid, never the authorization boundary; the API must enforce role and organisation scope on every protected operation.
 
 We will use automated browser checks at phone (390px), tablet (768px) and desktop (1440px) widths to exercise sign-in, session restoration, role dashboards, navigation, workflow actions and sign-out. These checks are regression coverage, not a substitute for manual keyboard, screen-reader, contrast and formal DEE accessibility/UAT assessment.
@@ -240,7 +241,7 @@ The web host reads `ApiBaseUrl` from `src/CED.Web/appsettings.json` (default `ht
 | GET | `/api/submissions/mine` | Provider |
 | POST | `/api/submissions/` | Provider |
 | GET | `/api/submissions/{id}/records` | Owning Provider |
-| PUT | `/api/submissions/{id}/records` | Owning Provider, correction requested |
+| PUT | `/api/submissions/{id}/records` | Owning Provider, saved draft or correction requested |
 | POST | `/api/submissions/{id}/submit` | Owning Provider |
 | GET | `/api/reviews/queue` | Reviewer / Administrator |
 | GET | `/api/reviews/{id}/records` | Reviewer / Administrator |
@@ -250,6 +251,10 @@ The web host reads `ApiBaseUrl` from `src/CED.Web/appsettings.json` (default `ht
 | GET | `/api/approvals/{id}/records` | Approver |
 | POST | `/api/approvals/{id}/decision` | Approver |
 | GET | `/api/admin/overview` | Administrator |
+| GET | `/api/admin/users` | Administrator, current organisation only |
+| POST | `/api/admin/users` | Administrator, creates account and current-organisation assignment |
+| PUT | `/api/admin/users/{userId}/role` | Administrator, current-organisation assignment |
+| PUT | `/api/admin/users/{userId}/status` | Administrator, current-organisation assignment |
 
 All workflow endpoints must enforce the organisation scope from the signed JWT. Refer to endpoint code and tests for the exact authorization behaviour.
 
@@ -295,7 +300,7 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for a step-by-step, environment-bas
 - SharePoint, Exchange, Power BI and Power Platform are not connected.
 - No Energy Balance builder, national indicator engine, Excel/PDF ETL migration, or production document repository is delivered.
 - No persisted Hangfire background processing or automated fail-over is delivered.
-- Administrator functionality is monitoring-only, not user/organisation provisioning.
+- Administrator capabilities in this POC are organisation-scoped user creation, role assignment changes, access activation/deactivation and reporting metrics. It does not provide a global user directory, organisation provisioning, password reset, or reference-data administration.
 - SQLite is the only configured persistence provider.
 - The POC restores the active JWT from ASP.NET Core ProtectedSessionStorage after a browser refresh and revalidates it through `/api/auth/me`. The server-side circuit remains in-memory; production still requires a managed Data Protection key ring, tested multi-instance session strategy and formal security review. Production requires an approved secure session strategy.
 - Demo users share a password; production requires individual identities and approved identity management.

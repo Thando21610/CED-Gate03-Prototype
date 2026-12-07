@@ -18,6 +18,7 @@ public sealed class CedApiClient(HttpClient httpClient)
     public bool IsAuthenticated => !string.IsNullOrWhiteSpace(_accessToken) && ExpiresAtUtc > DateTimeOffset.UtcNow;
 
     public event Action? AuthenticationChanged;
+    public event Action? SessionExpired;
 
     public async Task<ApiResult<bool>> LoginAsync(
         string email,
@@ -69,6 +70,12 @@ public sealed class CedApiClient(HttpClient httpClient)
         {
             return ApiResult<bool>.Fail("The CED service took too long to respond. Please try again.");
         }
+    }
+
+    public void ExpireSession()
+    {
+        Logout();
+        SessionExpired?.Invoke();
     }
 
     public void Logout()
@@ -125,7 +132,7 @@ public sealed class CedApiClient(HttpClient httpClient)
             if (!response.IsSuccessStatusCode)
             {
                 if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
-                    Logout();
+                    ExpireSession();
 
                 return ApiResult<T>.Fail(GetFriendlyMessage(response.StatusCode));
             }
@@ -158,7 +165,7 @@ public sealed class CedApiClient(HttpClient httpClient)
             if (!response.IsSuccessStatusCode)
             {
                 if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
-                    Logout();
+                    ExpireSession();
 
                 return ApiResult<bool>.Fail(GetFriendlyMessage(response.StatusCode));
             }
@@ -186,7 +193,7 @@ public sealed class CedApiClient(HttpClient httpClient)
             if (!response.IsSuccessStatusCode)
             {
                 if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
-                    Logout();
+                    ExpireSession();
 
                 return ApiResult<bool>.Fail(GetFriendlyMessage(response.StatusCode));
             }

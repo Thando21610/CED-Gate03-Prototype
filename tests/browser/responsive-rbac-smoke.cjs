@@ -8,8 +8,15 @@ const accounts = [
   { role: "Provider", email: "provider@ced.demo", route: "/submissions", heading: "My submissions" },
   { role: "Reviewer", email: "reviewer@ced.demo", route: "/reviews", heading: "Review queue" },
   { role: "Approver", email: "approver@ced.demo", route: "/approvals", heading: "Approval queue" },
-  { role: "Administrator", email: "admin@ced.demo", route: "/admin", heading: "Administration overview" }
+  { role: "Administrator", email: "admin@ced.demo", route: "/admin", heading: "Administration" }
 ];
+
+const forbiddenRoutes = {
+  Provider: "/reviews",
+  Reviewer: "/approvals",
+  Approver: "/reviews",
+  Administrator: "/submissions"
+};
 
 const viewports = [
   { name: "phone", width: 390, height: 844 },
@@ -43,6 +50,14 @@ async function assertNoHorizontalOverflow(page, label) {
         const page = await context.newPage();
         const pageErrors = [];
         page.on("pageerror", error => pageErrors.push(error.message));
+
+        await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
+        await page.locator(".ced-landing-hero h1").waitFor({ timeout: 10000 });
+        assert.match(await page.locator(".ced-landing-hero h1").innerText(), /energy data/i,
+          "Public CED landing page did not render");
+        assert.equal(await page.locator(".landing-actions a[href='/login']").count(), 1,
+          "Public landing page sign-in action is missing");
+        await assertNoHorizontalOverflow(page, viewport.name + " public landing page");
 
         await page.goto(baseUrl + "/login", { waitUntil: "domcontentloaded" });
         await assertNoHorizontalOverflow(page, viewport.name + " login");
@@ -118,6 +133,11 @@ async function assertNoHorizontalOverflow(page, label) {
         }
 
         if (account.role === "Administrator") {
+          await page.locator("#new-name").waitFor();
+          await page.locator("#new-email").waitFor();
+          await page.locator("#new-role").waitFor();
+          await page.locator("#new-password").waitFor();
+          await page.getByRole("heading", { name: "Organisation users" }).waitFor();
           const approvedMetric = page.locator(".metric-card").filter({ hasText: "Approved" }).locator("strong");
           await approvedMetric.waitFor();
           assert.ok(Number(await approvedMetric.innerText()) >= 1,
@@ -127,8 +147,19 @@ async function assertNoHorizontalOverflow(page, label) {
         await assertNoHorizontalOverflow(page, viewport.name + " " + account.role);
         assert.deepEqual(pageErrors, [], "Browser runtime errors for " + account.role + " at " + viewport.name);
 
+        // Direct URL entry must not expose another role's workspace.
+        await page.goto(baseUrl + forbiddenRoutes[account.role], { waitUntil: "domcontentloaded" });
+        await page.waitForURL(baseUrl + "/", { timeout: 10000 });
+        assert.equal((await page.locator(".role-pill").innerText()).trim(), account.role,
+          account.role + " could enter a different role's workspace by URL");
+
         await page.locator("button.sidebar-logout").click();
         await page.waitForURL(baseUrl + "/login", { timeout: 10000 });
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
+        await page.locator(".ced-landing-hero h1").waitFor({ timeout: 10000 });
+        assert.equal(await page.locator(".page-heading h1").count(), 0,
+          account.role + " session remained active after sign-out and reload");
         passed++;
         console.log("PASS " + viewport.name + " / " + account.role + " dashboard, workflow, RBAC navigation, responsive layout and sign-out");
         await context.close();

@@ -344,8 +344,8 @@ public static class SubmissionEndpoints
         if (submission is null)
             return Results.NotFound();
 
-        if (submission.Status != SubmissionStatus.CorrectionRequested)
-            return Results.Conflict(new { message = "Only submissions returned for correction can be edited." });
+        if (submission.Status is not SubmissionStatus.Draft and not SubmissionStatus.CorrectionRequested)
+            return Results.Conflict(new { message = "Only saved drafts or submissions returned for correction can be edited." });
 
         var period = await db.Set<ReportingPeriod>()
             .SingleOrDefaultAsync(x => x.Id == submission.ReportingPeriodId, cancellationToken);

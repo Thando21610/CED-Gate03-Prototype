@@ -53,6 +53,19 @@ Use this table as the honest boundary for demonstrations, tender evidence and re
 - Workflow records are filtered using the organisation scope in the signed identity token.
 - UI visibility is not a security boundary: API authorization and domain checks must enforce the rules.
 
+## 2.1 POC demo accounts
+
+The isolated POC seed creates these four role accounts in the `DEMO-UTILITY` organisation:
+
+| Role | Demo sign-in |
+| --- | --- |
+| Provider | `provider@ced.demo` |
+| Reviewer | `reviewer@ced.demo` |
+| Approver | `approver@ced.demo` |
+| Administrator | `admin@ced.demo` |
+
+**Shared POC-only password:** `Demo@2026`. Configure the API's `CED_DEMO_PASSWORD` to this exact value when seeding a fresh isolated demo database. The seed process aligns all four demo account password hashes to the configured value. Never reuse these accounts or this password for real DEE users or production data.
+
 ## 3. End-to-end user journey
 
 1. **Sign in:** each user signs in with their role-specific demo email and the shared development password configured locally.
@@ -224,7 +237,7 @@ Run the API in terminal 1:
 dotnet run --project src/CED.Api/CED.Api.csproj
 ```
 
-In Development, the API applies EF Core migrations and seeds demo data. The default health URL is `http://localhost:5291/health`. OpenAPI is exposed in Development at `/openapi/v1.json`.
+In Development, the API applies EF Core migrations and seeds demo data. Set `CED_DEMO_PASSWORD=Demo@2026` in local user-secrets for the shared POC accounts. Liveness: `http://localhost:5291/health`; database readiness: `http://localhost:5291/health/ready`. OpenAPI is exposed in Development at `/openapi/v1.json`.
 
 Run the web host in terminal 2:
 
@@ -238,7 +251,8 @@ The web host reads `ApiBaseUrl` from `src/CED.Web/appsettings.json` (default `ht
 
 | Method | Route | Access |
 | --- | --- | --- |
-| GET | `/health` | Anonymous |
+| GET | `/health` | Anonymous liveness |
+| GET | `/health/ready` | Anonymous database connectivity readiness |
 | POST | `/api/auth/login` | Anonymous, rate limited |
 | GET | `/api/auth/me` | Authenticated |
 | GET | `/api/reference-data` | Authenticated |
@@ -265,7 +279,7 @@ All workflow endpoints must enforce the organisation scope from the signed JWT. 
 - Migrations: `src/CED.Infrastructure/Persistence/Migrations`.
 - Development startup applies migrations and seeds demo records.
 - The current infrastructure registration uses `UseSqlite`; SQL Server is **not** a configuration-only switch today.
-- The health route currently reports service metadata; it is not a database readiness probe and must not be used alone to prove database connectivity.
+- `/health` is a liveness endpoint. `/health/ready` attempts a database connection and returns HTTP 503 when the database cannot be reached.
 
 Apply migrations locally:
 
@@ -302,7 +316,7 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for a step-by-step, environment-bas
 - No persisted Hangfire background processing or automated fail-over is delivered.
 - Administrator functionality is monitoring-only, not user/organisation provisioning.
 - SQLite is the only configured persistence provider.
-- Browser token lifecycle is in-memory / circuit-scoped; refresh or a new circuit requires sign-in again. Production requires an approved secure session strategy.
+- Browser token lifecycle is in-memory / circuit-scoped; refresh or a new circuit requires sign-in again. The POC session is maintained during the active interactive circuit, but a persistent secure browser session is still required for production. Production requires an approved secure session strategy.
 - Demo users share a password; production requires individual identities and approved identity management.
 - Production TLS, secrets, monitoring, backups, disaster recovery, load/performance tests, penetration testing, accessibility assessment, data protection review, UAT and formal acceptance remain outstanding.
 - The API exception response must remain generic in every environment, including automated testing; detailed diagnostics belong only in protected server-side logs.

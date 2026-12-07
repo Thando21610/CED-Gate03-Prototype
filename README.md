@@ -316,7 +316,7 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for a step-by-step, environment-bas
 - No persisted Hangfire background processing or automated fail-over is delivered.
 - Administrator functionality is monitoring-only, not user/organisation provisioning.
 - SQLite is the only configured persistence provider.
-- Browser token lifecycle is in-memory / circuit-scoped; refresh or a new circuit requires sign-in again. The POC session is maintained during the active interactive circuit, but a persistent secure browser session is still required for production. Production requires an approved secure session strategy.
+- The POC restores the active JWT from ASP.NET Core ProtectedSessionStorage after a browser refresh and revalidates it through `/api/auth/me`. The server-side circuit remains in-memory; production still requires a managed Data Protection key ring, tested multi-instance session strategy and formal security review. Production requires an approved secure session strategy.
 - Demo users share a password; production requires individual identities and approved identity management.
 - Production TLS, secrets, monitoring, backups, disaster recovery, load/performance tests, penetration testing, accessibility assessment, data protection review, UAT and formal acceptance remain outstanding.
 - The API exception response must remain generic in every environment, including automated testing; detailed diagnostics belong only in protected server-side logs.

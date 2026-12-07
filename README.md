@@ -227,7 +227,7 @@ Configure local secrets (do not commit passwords or signing keys):
 
 ```bash
 dotnet user-secrets init --project src/CED.Api/CED.Api.csproj
-dotnet user-secrets set "CED_DEMO_PASSWORD" "<your-local-demo-password>" --project src/CED.Api/CED.Api.csproj
+dotnet user-secrets set "CED_DEMO_PASSWORD" "Demo@2026" --project src/CED.Api/CED.Api.csproj
 dotnet user-secrets set "Jwt:SigningKey" "<at-least-32-byte-random-secret>" --project src/CED.Api/CED.Api.csproj
 ```
 

@@ -82,12 +82,11 @@ public static class SubmissionEndpoints
             var submissionIds = items.Select(item => item.Id).ToArray();
             var rejectionEvents = await db.Set<AuditEvent>()
                 .Where(audit => audit.EntityType == nameof(EnergySubmission) &&
-                                audit.EventType == "SubmissionRejected" &&
-                                submissionIds.Contains(audit.EntityId))
-                .Select(audit => new { audit.EntityId, audit.AfterState, audit.OccurredAtUtc })
+                                audit.EventType == "SubmissionRejected")
                 .ToListAsync(cancellationToken);
 
             rejectionReasons = rejectionEvents
+                .Where(audit => submissionIds.Contains(audit.EntityId))
                 .GroupBy(audit => audit.EntityId)
                 .ToDictionary(
                     group => group.Key,

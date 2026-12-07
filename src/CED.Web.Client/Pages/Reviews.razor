@@ -17,7 +17,7 @@ else
 
     @if (!string.IsNullOrWhiteSpace(message))
     {
-        <div class="alert @(isError ? "alert-danger" : "alert-success")" role="status">@message</div>
+        <Toast Message="@message" Kind="@(isError ? "error" : "success")" />
     }
 
     @if (loading)

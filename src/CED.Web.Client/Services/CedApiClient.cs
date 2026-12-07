@@ -198,6 +198,7 @@ public sealed record LoginResponseDto(
 
 public sealed record SubmissionListItemDto(
     Guid Id,
+    Guid ReportingPeriodId,
     string Reference,
     string Status,
     int ReportingYear,

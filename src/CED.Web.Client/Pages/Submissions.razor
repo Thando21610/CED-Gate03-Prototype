@@ -145,7 +145,13 @@ else
                         @foreach (var item in submissions)
                         {
                             <tr>
-                                <td><strong>@item.Reference</strong></td>
+                                <td>
+                                    <strong>@item.Reference</strong>
+                                    @if (!string.IsNullOrWhiteSpace(item.DecisionReason))
+                                    {
+                                        <small class="decision-note"><span class="material-symbols-outlined">feedback</span> Rejection feedback: @item.DecisionReason</small>
+                                    }
+                                </td>
                                 <td>@item.ReportingYear</td>
                                 <td>@item.RecordCount</td>
                                 <td><span class="status-chip status-@item.Status.ToLowerInvariant()">@DisplayStatus(item.Status)</span></td>

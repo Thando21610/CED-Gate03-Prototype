@@ -78,10 +78,10 @@ else
                         <InputTextArea class="form-control" rows="3" @bind-Value="comments[item.Id]" placeholder="Explain your findings and any action the provider needs to take." />
                     </div>
                     <div class="workflow-actions">
-                        <button class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => DecideAsync(item.Id, "RequestCorrection")">
+                        <button class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick='() => DecideAsync(item.Id, "RequestCorrection")'>
                             <span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle">undo</span> Request correction
                         </button>
-                        <button class="btn btn-primary btn-sm" disabled="@busy" @onclick="() => DecideAsync(item.Id, "RecommendApproval")">
+                        <button class="btn btn-primary btn-sm" disabled="@busy" @onclick='() => DecideAsync(item.Id, "RecommendApproval")'>
                             <span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle">task_alt</span> Recommend approval
                         </button>
                     </div>

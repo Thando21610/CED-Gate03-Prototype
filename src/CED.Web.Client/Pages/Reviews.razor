@@ -5,7 +5,7 @@
 
 <PageTitle>Review queue | CED Central Energy Database</PageTitle>
 
-@if (!Api.IsAuthenticated)
+@if (!Api.IsAuthenticated || Api.Role != "Reviewer")
 {
     <div class="loading-state"><span class="material-symbols-outlined">lock</span><p>Sign in to continue.</p></div>
 }

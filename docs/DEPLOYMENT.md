@@ -164,7 +164,8 @@ The current .NET architecture can be hosted as two Railway services from this re
 
 5. Deploy the API and verify both `/health` and `/health/ready` on its Railway HTTPS domain. Check logs for migrations and seed completion.
 6. Create a **Web** service from the same repository using `deploy/Dockerfile.web` and set `ApiBaseUrl` to the API's HTTPS origin, including the trailing slash. Set `ASPNETCORE_ENVIRONMENT=Staging` and `ASPNETCORE_HTTP_PORTS=8080`.
-7. Deploy Web and verify that its root route loads the CED dashboard entry point and `/login` works. Keep one Web replica for the POC because interactive server circuits are in-memory; multi-replica hosting needs a tested SignalR scale-out/session strategy.
+7. Attach a separate persistent Web volume mounted at `/data` and set `DataProtection__KeysPath=/data/dp-keys` if browser sessions must survive Web restarts. Restrict access to this volume and use an approved key-encryption mechanism for production.
+8. Deploy Web and verify that its root route loads the CED dashboard entry point and `/login` works. Keep one Web replica for the POC because interactive server circuits are in-memory; multi-replica hosting needs a tested SignalR scale-out/session strategy.
 9. Add the Railway-provided Web hostname as a custom domain in Cloudflare DNS using the CNAME target Railway supplies. Complete Railway domain verification first, use Cloudflare SSL/TLS **Full (strict)**, and verify SignalR/WebSocket connectivity through the proxy. Do not configure a Cloudflare Pages project for this server-rendered app.
 
 ### Demo login verification

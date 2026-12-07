@@ -1,0 +1,185 @@
+@page "/reviews"
+@inject CedApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Review queue | CED Central Energy Database</PageTitle>
+
+@if (!Api.IsAuthenticated)
+{
+    <div class="loading-state"><span class="material-symbols-outlined">lock</span><p>Sign in to continue.</p></div>
+}
+else
+{
+    <section class="page-heading">
+        <div><p class="eyebrow">REVIEWER WORKSPACE</p><h1>Review queue</h1><p class="muted">Check submitted energy records and record a clear review decision.</p></div>
+        <span class="role-pill">Reviewer</span>
+    </section>
+
+    @if (!string.IsNullOrWhiteSpace(message))
+    {
+        <div class="alert @(isError ? "alert-danger" : "alert-success")" role="status">@message</div>
+    }
+
+    @if (loading)
+    {
+        <div class="loading-state"><span class="material-symbols-outlined">sync</span><p>Loading review queue…</p></div>
+    }
+    else if (items.Count == 0)
+    {
+        <div class="content-panel empty-state"><span class="material-symbols-outlined">task_alt</span><strong>Your review queue is clear</strong><p>New submissions will appear here when providers submit their reports.</p></div>
+    }
+    else
+    {
+        @foreach (var item in items)
+        {
+            <article class="workflow-card">
+                <div class="workflow-card-header">
+                    <div><h3>@item.Reference</h3><div class="workflow-meta">Reporting year @item.ReportingYear · @item.RecordCount energy record(s)</div></div>
+                    <span class="status-chip status-@item.Status.ToLowerInvariant()">@DisplayStatus(item.Status)</span>
+                </div>
+
+                @if (recordDetails.TryGetValue(item.Id, out var details))
+                {
+                    <div class="table-scroll mt-3">
+                        <table class="data-table">
+                            <thead><tr><th>Commodity</th><th>Flow</th><th>Quantity</th><th>Energy (TJ)</th><th>Factor</th></tr></thead>
+                            <tbody>
+                                @foreach (var record in details)
+                                {
+                                    <tr>
+                                        <td>@record.Commodity</td><td>@record.FlowType</td>
+                                        <td>@record.Quantity.ToString("N3") @record.Unit</td>
+                                        <td>@record.EnergyTerajoules.ToString("N3")</td>
+                                        <td>@(record.UsedIllustrativeFactor ? "Illustrative" : "Configured")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                <div class="workflow-actions">
+                    <button class="btn btn-outline-secondary btn-sm" @onclick="() => ToggleRecordsAsync(item.Id)">
+                        <span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle">@(recordDetails.ContainsKey(item.Id) ? "visibility_off" : "visibility")</span>
+                        @(recordDetails.ContainsKey(item.Id) ? "Hide records" : "View records")
+                    </button>
+                    @if (item.Status is "Submitted" or "Resubmitted")
+                    {
+                        <button class="btn btn-primary btn-sm" disabled="@busy" @onclick="() => StartReviewAsync(item.Id)">
+                            <span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle">play_arrow</span> Start review
+                        </button>
+                    }
+                </div>
+
+                @if (item.Status == "UnderReview")
+                {
+                    <div class="field-group mt-3">
+                        <label>Review comments</label>
+                        <InputTextArea class="form-control" rows="3" @bind-Value="comments[item.Id]" placeholder="Explain your findings and any action the provider needs to take." />
+                    </div>
+                    <div class="workflow-actions">
+                        <button class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => DecideAsync(item.Id, "RequestCorrection")">
+                            <span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle">undo</span> Request correction
+                        </button>
+                        <button class="btn btn-primary btn-sm" disabled="@busy" @onclick="() => DecideAsync(item.Id, "RecommendApproval")">
+                            <span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle">task_alt</span> Recommend approval
+                        </button>
+                    </div>
+                }
+            </article>
+        }
+    }
+}
+
+@code {
+    private List<SubmissionListItemDto> items = [];
+    private readonly Dictionary<Guid, string> comments = [];
+    private readonly Dictionary<Guid, List<EnergyRecordDetailsDto>> recordDetails = [];
+    private bool loading = true;
+    private bool busy;
+    private bool isError;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Api.IsAuthenticated || Api.Role != "Reviewer")
+        {
+            Navigation.NavigateTo(Api.IsAuthenticated ? "/" : "/login");
+            return;
+        }
+
+        await LoadQueueAsync();
+    }
+
+    private async Task LoadQueueAsync()
+    {
+        loading = true;
+        var result = await Api.GetAsync<List<SubmissionListItemDto>>("/api/reviews/queue");
+        if (result.Success && result.Data is not null)
+        {
+            items = result.Data;
+            foreach (var item in items)
+                comments.TryAdd(item.Id, string.Empty);
+        }
+        else
+        {
+            SetMessage(result.Message, true);
+        }
+        loading = false;
+    }
+
+    private async Task ToggleRecordsAsync(Guid id)
+    {
+        if (recordDetails.ContainsKey(id))
+        {
+            recordDetails.Remove(id);
+            return;
+        }
+
+        var result = await Api.GetAsync<List<EnergyRecordDetailsDto>>($"/api/reviews/{id}/records");
+        if (result.Success && result.Data is not null)
+            recordDetails[id] = result.Data;
+        else
+            SetMessage(result.Message, true);
+    }
+
+    private async Task StartReviewAsync(Guid id)
+    {
+        busy = true;
+        var result = await Api.PostAsync($"/api/reviews/{id}/start", new { });
+        busy = false;
+        SetMessage(result.Message, !result.Success);
+        if (result.Success)
+            await LoadQueueAsync();
+    }
+
+    private async Task DecideAsync(Guid id, string decision)
+    {
+        if (string.IsNullOrWhiteSpace(comments.GetValueOrDefault(id)))
+        {
+            SetMessage("Add review comments before recording a decision.", true);
+            return;
+        }
+
+        busy = true;
+        var result = await Api.PostAsync(
+            $"/api/reviews/{id}/decision",
+            new ReviewRequestDto(decision, comments[id]));
+        busy = false;
+        SetMessage(result.Message, !result.Success);
+        if (result.Success)
+        {
+            recordDetails.Remove(id);
+            await LoadQueueAsync();
+        }
+    }
+
+    private void SetMessage(string text, bool error)
+    {
+        message = text;
+        isError = error;
+    }
+
+    private static string DisplayStatus(string status) =>
+        status == "UnderReview" ? "Under review" : status;
+}

@@ -27,6 +27,9 @@ public class SubmissionReview : Entity
         if (string.IsNullOrWhiteSpace(comments))
             throw new ArgumentException("Review comments are required.");
 
+        if (reviewedAtUtc == default)
+            throw new ArgumentException("Review timestamp is required.", nameof(reviewedAtUtc));
+
         SubmissionId = submissionId;
         ReviewerId = reviewerId;
         Decision = decision;

@@ -7,6 +7,7 @@ public sealed class UserAccount : Entity
 {
     public string Email { get; private set; } = string.Empty;
     public string DisplayName { get; private set; } = string.Empty;
+    public string? PasswordHash { get; private set; }
     public UserRole Role { get; private set; }
     public bool IsActive { get; private set; } = true;
 
@@ -31,6 +32,15 @@ public sealed class UserAccount : Entity
         Email = email.Trim().ToLowerInvariant();
         DisplayName = displayName.Trim();
         Role = role;
+        MarkUpdated(DateTimeOffset.UtcNow);
+    }
+
+    public void SetPasswordHash(string passwordHash)
+    {
+        if (string.IsNullOrWhiteSpace(passwordHash))
+            throw new ArgumentException("Password hash is required.", nameof(passwordHash));
+
+        PasswordHash = passwordHash;
         MarkUpdated(DateTimeOffset.UtcNow);
     }
 

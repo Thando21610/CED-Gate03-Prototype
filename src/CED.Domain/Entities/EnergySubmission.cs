@@ -46,7 +46,7 @@ public class EnergySubmission : Entity
 
     public Guid? ReviewedByUserId { get; private set; }
 
-    public DateTimeOffset? ReviewedAtUtc { get; private set; }
+    public DateTimeOffset? ReviewStartedAtUtc { get; private set; }
 
     public Guid? ApprovedByUserId { get; private set; }
 
@@ -76,7 +76,7 @@ public class EnergySubmission : Entity
             throw new InvalidOperationException("The reviewer must be a different valid user.");
 
         ReviewedByUserId = reviewerId;
-        ReviewedAtUtc = timestamp;
+        ReviewStartedAtUtc = timestamp;
         Status = SubmissionStatus.UnderReview;
         MarkUpdated(timestamp);
     }

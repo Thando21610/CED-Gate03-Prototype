@@ -18,4 +18,8 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CED.Domain\CED.Domain.csproj" />
+  </ItemGroup>
+
 </Project>

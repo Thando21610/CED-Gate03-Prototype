@@ -30,6 +30,13 @@ public class AuditEvent : Entity
         if (entityId == Guid.Empty)
             throw new ArgumentException("Affected entity is required.", nameof(entityId));
 
+        if (occurredAtUtc == default)
+            throw new ArgumentException("Audit timestamp is required.", nameof(occurredAtUtc));
+
+        if (reportingYear.HasValue &&
+            (reportingYear.Value < 2000 || reportingYear.Value > 2100))
+            throw new ArgumentOutOfRangeException(nameof(reportingYear));
+
         ActorUserId = actorUserId.Trim();
         EventType = eventType.Trim();
         EntityType = entityType.Trim();

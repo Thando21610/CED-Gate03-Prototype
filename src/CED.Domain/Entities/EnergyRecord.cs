@@ -21,6 +21,9 @@ public class EnergyRecord : Entity
         if (commodityId == Guid.Empty)
             throw new ArgumentException("Commodity is required.");
 
+        if (!Enum.IsDefined(flowType))
+            throw new ArgumentOutOfRangeException(nameof(flowType));
+
         if (quantity < 0)
             throw new ArgumentOutOfRangeException(nameof(quantity));
 
@@ -33,7 +36,7 @@ public class EnergyRecord : Entity
             throw new ArgumentException("Conversion factor does not match the commodity.");
 
         if (!string.Equals(conversionFactor.FromUnit, unit.Trim(),
-                StringComparison.OrdinalIgnoreCase))
+            StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Conversion factor does not match the energy unit.");
 
         SubmissionId = submissionId;
@@ -73,7 +76,7 @@ public class EnergyRecord : Entity
 
         if (conversionFactor.CommodityId != CommodityId ||
             !string.Equals(conversionFactor.FromUnit, Unit,
-                StringComparison.OrdinalIgnoreCase))
+            StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Conversion factor is incompatible with this energy record.");
 
         Quantity = quantity;

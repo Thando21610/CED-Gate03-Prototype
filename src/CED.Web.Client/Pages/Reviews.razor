@@ -76,7 +76,8 @@ else
                 {
                     <div class="field-group mt-3">
                         <label>Review comments</label>
-                        <textarea class="form-control" rows="3" value="@GetComment(item.Id)" @oninput="e => SetComment(item.Id, e.Value?.ToString())" placeholder="Explain your findings and any action the provider needs to take." aria-label="Review comments"></textarea>
+                        <textarea class="form-control" rows="3" maxlength="4000" aria-describedby="review-comment-help-@item.Id" value="@GetComment(item.Id)" @oninput="e => SetComment(item.Id, e.Value?.ToString())" placeholder="Explain your findings and any action the provider needs to take." aria-label="Review comments"></textarea>
+                        <small id="review-comment-help-@item.Id" class="muted">@GetComment(item.Id).Length / 4,000 characters</small>
                     </div>
                     <div class="workflow-actions">
                         <button class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick='() => DecideAsync(item.Id, "RequestCorrection")'>

@@ -78,10 +78,16 @@
     private string? errorMessage;
     private string? successMessage;
 
+    [SupplyParameterFromQuery(Name = "reason")]
+    public string? Reason { get; set; }
+
     protected override void OnInitialized()
     {
         if (Api.IsAuthenticated)
             Navigation.NavigateTo("/");
+
+        if (string.Equals(Reason, "session-ended", StringComparison.OrdinalIgnoreCase))
+            errorMessage = "Your secure session has ended. Please sign in again to continue.";
     }
 
     private async Task SignInAsync()

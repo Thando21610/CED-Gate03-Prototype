@@ -1,4 +1,5 @@
 @page "/admin"
+@using CED.Web.Client.Services
 @inject CedApiClient Api
 @inject NavigationManager Navigation
 
@@ -6,25 +7,21 @@
 
 @if (!Api.IsAuthenticated || Api.Role != "Administrator")
 {
-    <div class="loading-state"><span class="material-symbols-outlined">lock</span><p>Sign in to continue.</p></div>
+    <div class="loading-state"><span class="material-symbols-outlined">lock</span><p>Administrator access is required.</p></div>
 }
 else
 {
     <section class="page-heading">
-        <div><p class="eyebrow">ADMINISTRATOR WORKSPACE</p><h1>Administration overview</h1><p class="muted">Monitor reporting activity and user assignments for @Api.OrganisationCode.</p></div>
+        <div><p class="eyebrow">ADMINISTRATOR WORKSPACE</p><h1>Administration</h1><p class="muted">Monitor reporting activity and manage access for @Api.OrganisationCode.</p></div>
         <span class="role-pill">Administrator</span>
     </section>
 
-    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    @if (!string.IsNullOrWhiteSpace(feedback))
     {
-        <Toast Message="@errorMessage" Kind="warning" />
+        <Toast Message="@feedback" Kind="@feedbackKind" />
     }
 
-    @if (overview is null)
-    {
-        <div class="loading-state"><span class="material-symbols-outlined">sync</span><p>Loading organisation overview…</p></div>
-    }
-    else
+    @if (overview is not null)
     {
         <section class="metric-grid">
             <article class="metric-card"><span class="material-symbols-outlined">dataset</span><span class="metric-label">Total submissions</span><strong>@overview.TotalSubmissions</strong></article>
@@ -36,23 +33,85 @@ else
             <article class="metric-card"><span class="material-symbols-outlined">cancel</span><span class="metric-label">Rejected</span><strong>@overview.Rejected</strong></article>
             <article class="metric-card"><span class="material-symbols-outlined">group</span><span class="metric-label">Active user assignments</span><strong>@overview.ActiveUsers</strong></article>
         </section>
-
-        <section class="content-panel">
-            <div class="panel-heading"><div><h2>Workflow controls</h2><p>Each stage is protected by role-based access and organisation scoping.</p></div></div>
-            <div class="workflow-card">
-                <div class="workflow-card-header"><div><h3>Maker-checker separation</h3><div class="workflow-meta">Providers cannot review their own submissions. Approvers must be independent of both the provider and reviewer.</div></div><span class="material-symbols-outlined" style="color:var(--ced-teal)">shield</span></div>
-            </div>
-            <div class="workflow-card">
-                <div class="workflow-card-header"><div><h3>Audit trail</h3><div class="workflow-meta">Draft creation, submission, review and final decisions are recorded as audit events.</div></div><span class="material-symbols-outlined" style="color:var(--ced-teal)">history</span></div>
-            </div>
-            <div class="alert alert-warning mt-3">This POC provides organisation-level monitoring. External identity, document storage and reporting integrations are simulated and are not production-connected.</div>
-        </section>
     }
+    else if (loading)
+    {
+        <div class="loading-state"><span class="material-symbols-outlined">sync</span><p>Loading organisation overview…</p></div>
+    }
+
+    <section class="content-panel">
+        <div class="panel-heading"><div><h2>Add an organisation user</h2><p>Create a sign-in account and assign its first role within this organisation.</p></div><span class="material-symbols-outlined" style="color:var(--ced-teal)">person_add</span></div>
+        <div class="form-grid">
+            <div class="field-group"><label for="new-name">Full name</label><input id="new-name" class="form-control" @bind="newDisplayName" maxlength="150" autocomplete="name" aria-describedby="name-help" /><small id="name-help" class="muted">Use the person's display name.</small>@if (createAttempted && string.IsNullOrWhiteSpace(newDisplayName)) { <span class="validation-message">Enter a full name.</span> }</div>
+            <div class="field-group"><label for="new-email">Email address</label><input id="new-email" type="email" class="form-control" @bind="newEmail" maxlength="254" autocomplete="email" />@if (createAttempted && !IsValidEmail(newEmail)) { <span class="validation-message">Enter a valid email address.</span> }</div>
+            <div class="field-group"><label for="new-role">CED role</label><select id="new-role" class="form-select" @bind="newRole"><option value="Provider">Provider</option><option value="Reviewer">Reviewer</option><option value="Approver">Approver</option><option value="Administrator">Administrator</option></select></div>
+            <div class="field-group"><label for="new-password">Temporary password</label><input id="new-password" type="password" class="form-control" @bind="newPassword" minlength="12" maxlength="128" autocomplete="new-password" />@if (createAttempted && (newPassword?.Length ?? 0) < 12) { <span class="validation-message">Use at least 12 characters.</span> }</div>
+        </div>
+        <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
+            <button type="button" class="btn btn-primary" disabled="@creating" @onclick="CreateUserAsync">
+                @if (creating) { <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span> }
+                <span class="material-symbols-outlined">person_add</span> Create user
+            </button>
+        </div>
+        <p class="muted mt-2">Passwords are stored as salted PBKDF2 hashes. Existing email addresses cannot be duplicated or silently reassigned.</p>
+    </section>
+
+    <section class="content-panel">
+        <div class="panel-heading"><div><h2>Organisation users</h2><p>Change role assignments or deactivate access to this organisation. At least one active administrator must remain.</p></div><button type="button" class="btn btn-outline-secondary btn-sm" @onclick="LoadAsync" disabled="@loading"><span class="material-symbols-outlined">refresh</span> Refresh</button></div>
+        @if (loading && users.Count == 0)
+        {
+            <div class="loading-state"><span class="material-symbols-outlined">sync</span><p>Loading organisation users…</p></div>
+        }
+        else if (users.Count == 0)
+        {
+            <div class="empty-state"><span class="material-symbols-outlined">group_off</span><strong>No organisation users found</strong><p>Create the first user above or refresh the list.</p></div>
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="data-table admin-user-table">
+                    <thead><tr><th>User</th><th>Role</th><th>Access</th><th>Created</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        @foreach (var user in users)
+                        {
+                            <tr @key="user.Id">
+                                <td><strong>@user.DisplayName</strong><small class="d-block muted">@user.Email</small></td>
+                                <td><select class="form-select form-select-sm" @bind="user.SelectedRole" aria-label="Role for @user.DisplayName" disabled="@(savingUserId == user.Id || user.Id == Api.UserId)"><option value="Provider">Provider</option><option value="Reviewer">Reviewer</option><option value="Approver">Approver</option><option value="Administrator">Administrator</option></select></td>
+                                <td><span class="status-chip @(user.IsActive ? "status-approved" : "status-rejected")">@(user.IsActive ? "Active" : "Inactive")</span></td>
+                                <td>@user.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy")</td>
+                                <td><div class="d-flex flex-wrap gap-2">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(savingUserId == user.Id || user.Id == Api.UserId || user.SelectedRole == user.Role)" @onclick="() => SaveRoleAsync(user)"><span class="material-symbols-outlined">save</span> Save role</button>
+                                    <button type="button" class="btn btn-sm @(user.IsActive ? "btn-outline-danger" : "btn-outline-success")" disabled="@(savingUserId == user.Id || (user.Id == Api.UserId && user.IsActive))" @onclick="() => ToggleStatusAsync(user)">@(user.IsActive ? "Deactivate" : "Activate")</button>
+                                </div></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section class="content-panel">
+        <div class="panel-heading"><div><h2>Governance controls</h2><p>Access management remains organisation-scoped and all changes are written to the audit trail.</p></div></div>
+        <div class="workflow-card"><div class="workflow-card-header"><div><h3>Maker-checker separation</h3><div class="workflow-meta">Providers cannot review their own submissions. Approvers must be independent of both the provider and reviewer.</div></div><span class="material-symbols-outlined" style="color:var(--ced-teal)">shield</span></div></div>
+        <div class="workflow-card"><div class="workflow-card-header"><div><h3>Account lifecycle</h3><div class="workflow-meta">Deactivating an assignment removes access to this organisation without deleting the user's account or audit history.</div></div><span class="material-symbols-outlined" style="color:var(--ced-teal)">manage_accounts</span></div></div>
+        <div class="alert alert-warning mt-3">This is a controlled POC administration feature. External identity, document storage and reporting integrations are not production-connected.</div>
+    </section>
 }
 
 @code {
     private AdminOverviewDto? overview;
-    private string? errorMessage;
+    private List<AdminUserViewModel> users = [];
+    private bool loading;
+    private bool creating;
+    private bool createAttempted;
+    private Guid? savingUserId;
+    private string newDisplayName = string.Empty;
+    private string newEmail = string.Empty;
+    private string newRole = "Provider";
+    private string newPassword = string.Empty;
+    private string? feedback;
+    private string feedbackKind = "success";
 
     protected override async Task OnInitializedAsync()
     {
@@ -61,11 +120,114 @@ else
             Navigation.NavigateTo(Api.IsAuthenticated ? "/" : "/login");
             return;
         }
+        await LoadAsync();
+    }
 
-        var result = await Api.GetAsync<AdminOverviewDto>("/api/admin/overview");
-        if (result.Success)
-            overview = result.Data;
+    private async Task LoadAsync()
+    {
+        loading = true;
+        var summary = await Api.GetAsync<AdminOverviewDto>("/api/admin/overview");
+        var people = await Api.GetAsync<List<AdminUserDto>>("/api/admin/users");
+        if (summary.Success) overview = summary.Data;
+        if (people.Success && people.Data is not null)
+            users = people.Data.Select(x => new AdminUserViewModel(x)).ToList();
         else
-            errorMessage = result.Message;
+            ShowFeedback(people.Message, "error");
+        if (!summary.Success) ShowFeedback(summary.Message, "error");
+        loading = false;
+    }
+
+    private async Task CreateUserAsync()
+    {
+        createAttempted = true;
+        feedback = null;
+        if (string.IsNullOrWhiteSpace(newDisplayName) || !IsValidEmail(newEmail) ||
+            newPassword.Length < 12 || newPassword.Length > 128)
+        {
+            ShowFeedback("Check the highlighted fields before creating the account.", "warning");
+            return;
+        }
+
+        creating = true;
+        var result = await Api.PostAsync("/api/admin/users",
+            new CreateAdminUserDto(newEmail.Trim(), newDisplayName.Trim(), newRole, newPassword));
+        creating = false;
+        if (!result.Success)
+        {
+            ShowFeedback(result.Message, "error");
+            return;
+        }
+
+        newDisplayName = string.Empty;
+        newEmail = string.Empty;
+        newPassword = string.Empty;
+        newRole = "Provider";
+        createAttempted = false;
+        ShowFeedback("The user account and organisation assignment were created.", "success");
+        await LoadAsync();
+    }
+
+    private async Task SaveRoleAsync(AdminUserViewModel user)
+    {
+        if (user.Id == Api.UserId || user.SelectedRole == user.Role) return;
+        savingUserId = user.Id;
+        var result = await Api.PutAsync($"/api/admin/users/{user.Id}/role", new ChangeAdminUserRoleDto(user.SelectedRole));
+        savingUserId = null;
+        if (!result.Success)
+        {
+            ShowFeedback(result.Message, "error");
+            return;
+        }
+        ShowFeedback($"Role updated for {user.DisplayName}.", "success");
+        await LoadAsync();
+    }
+
+    private async Task ToggleStatusAsync(AdminUserViewModel user)
+    {
+        if (user.Id == Api.UserId && user.IsActive) return;
+        savingUserId = user.Id;
+        var result = await Api.PutAsync($"/api/admin/users/{user.Id}/status", new ChangeAdminUserStatusDto(!user.IsActive));
+        savingUserId = null;
+        if (!result.Success)
+        {
+            ShowFeedback(result.Message, "error");
+            return;
+        }
+        ShowFeedback(user.IsActive ? $"Access deactivated for {user.DisplayName}." : $"Access reactivated for {user.DisplayName}.", "success");
+        await LoadAsync();
+    }
+
+    private void ShowFeedback(string message, string kind)
+    {
+        feedback = message;
+        feedbackKind = kind;
+    }
+
+    private static bool IsValidEmail(string? email) =>
+        !string.IsNullOrWhiteSpace(email) &&
+        System.Net.Mail.MailAddress.TryCreate(email.Trim(), out var address) &&
+        string.Equals(address.Address, email.Trim(), StringComparison.OrdinalIgnoreCase);
+    
+    private sealed record AdminOverviewDto(
+        int TotalSubmissions, int Drafts, int AwaitingReview, int UnderReview,
+        int AwaitingApproval, int Approved, int Rejected, int ActiveUsers);
+
+    private sealed record AdminUserDto(
+        Guid Id, string Email, string DisplayName, string Role, bool IsActive,
+        DateTimeOffset CreatedAtUtc, DateTimeOffset? UpdatedAtUtc);
+
+    private sealed record CreateAdminUserDto(string Email, string DisplayName, string Role, string Password);
+    private sealed record ChangeAdminUserRoleDto(string Role);
+    private sealed record ChangeAdminUserStatusDto(bool IsActive);
+
+    private sealed class AdminUserViewModel(AdminUserDto dto)
+    {
+        public Guid Id { get; } = dto.Id;
+        public string Email { get; } = dto.Email;
+        public string DisplayName { get; } = dto.DisplayName;
+        public string Role { get; } = dto.Role;
+        public string SelectedRole { get; set; } = dto.Role;
+        public bool IsActive { get; } = dto.IsActive;
+        public DateTimeOffset CreatedAtUtc { get; } = dto.CreatedAtUtc;
     }
 }

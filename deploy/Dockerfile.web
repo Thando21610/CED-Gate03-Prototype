@@ -7,8 +7,8 @@ RUN dotnet publish src/CED.Web/CED.Web.csproj --configuration Release --no-resto
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
-RUN mkdir -p /data && chown -R app:app /data
-USER app
+RUN mkdir -p /data/dp-keys
+USER root
 ENV ASPNETCORE_HTTP_PORTS=8080
 ENV ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
 EXPOSE 8080
